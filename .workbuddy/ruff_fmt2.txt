@@ -1,5 +1,0 @@
-﻿Would reformat: app\models\product_knowledge.py
-Would reformat: app\repositories\mysql\meta\product_meta_repository.py
-Would reformat: app\services\product_pipeline_service.py
-Would reformat: tests\test_incremental_update.py
-4 files would be reformatted, 5 files already formatted

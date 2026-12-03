@@ -1,7 +1,0 @@
-﻿
-Name         Length
-----         ------
-.env            133
-.env.example    266
-
-

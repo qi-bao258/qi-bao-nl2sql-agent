@@ -70,5 +70,8 @@ package-lock.json
 .pytest_cache/
 .mypy_cache/
 
+# WorkBuddy assistant workspace (session logs, tool caches, private notes)
+.workbuddy/
+
 # Local Python version pin (developers choose their own, see requires-python)
 .python-version

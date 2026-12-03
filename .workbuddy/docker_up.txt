@@ -1,5 +1,0 @@
-﻿mysql|Up 21 seconds
-kibana|Up 20 seconds
-qdrant|Up 21 seconds
-elasticsearch|Up 21 seconds
-embedding|Up 20 seconds

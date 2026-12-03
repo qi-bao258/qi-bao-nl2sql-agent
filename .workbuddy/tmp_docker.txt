@@ -1,5 +1,0 @@
-﻿0b6548f5811e mysql Up 12 hours
-331ffc05dfb0 kibana Up 12 hours
-f9ca23f6601c qdrant Up 12 hours
-a6039befa750 elasticsearch Up 12 hours
-c614302877a0 embedding Up 12 hours
