@@ -57,7 +57,7 @@ es:
   index_name: ${oc.env:ES_INDEX_NAME,value_index}
 
 llm:
-  model_name: zai-org/GLM-5.3
+  model_name: zai-org/GLM-5.3-Flash
   api_key: ${oc.env:LLM_API_KEY}
   base_url: https://api.siliconflow.cn/v1
   # 单次 LLM 请求超时与自动重试，防止下游无响应挂住整条链路
@@ -94,7 +94,3 @@ checkpoint:
 memory:
   # 多轮改写时最多携带的对话轮数
   history_max_turns: 5
-
-alignment:
-  # 商品品类 LLM 映射的置信度阈值：达到自动归入枚举，低于进人工审核清单
-  confidence_threshold: 0.9

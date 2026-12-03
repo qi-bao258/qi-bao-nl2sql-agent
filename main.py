@@ -29,7 +29,6 @@ from fastapi import FastAPI, Request  # noqa: E402  # 必须在 loop 策略设�
 
 from app.api.lifespan import lifespan  # noqa: E402
 from app.api.routers.auth_router import auth_router  # noqa: E402
-from app.api.routers.collect_router import collect_router  # noqa: E402
 from app.api.routers.import_router import import_router  # noqa: E402
 from app.api.routers.product_router import product_router  # noqa: E402
 from app.api.routers.query_router import query_router  # noqa: E402
@@ -43,9 +42,6 @@ app.include_router(query_router)
 
 # 登录与令牌路由（无需携带令牌即可访问 login，其余接口由各 router 自行挂门禁）
 app.include_router(auth_router)
-
-# 知识库更新路由：触发采集入库后台作业与状态轮询
-app.include_router(collect_router)
 
 # 商品数据只读路由：前端「查看当前数据」弹窗使用
 app.include_router(product_router)

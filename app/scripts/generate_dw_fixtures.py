@@ -9,8 +9,6 @@
   覆盖部分退款 / 全额退款 / 跨季度退款（季度末下单、次季退款）等边界场景
 - 维度表数据（地区/客户）与原 dw.sql 完全一致，金额口径保持
   order_amount = 商品单价 × 数量 的不变量
-- 知识库对齐商品（P016~P020，与 meta.product_knowledge active 记录同名同品牌）：
-  走独立随机流追加订单，已有基础订单逐字节不变（路线 A：知识库×数仓实体打通）
 
 产物：
 - docker/mysql/dw.sql：完整 DDL + INSERT，供 MySQL 容器首次初始化使用
@@ -75,7 +73,7 @@ DIM_CUSTOMER = [
 
 # 与原 dw.sql 完全一致的商品维度 + 单价（元）
 # 单价是金额不变量的基准：order_amount = 单价 × 数量
-BASE_DIM_PRODUCT = [
+DIM_PRODUCT = [
     ("P001", "iPhone 15 Pro", "手机数码", "苹果", 8999.0),
     ("P002", "Galaxy S24 Ultra", "手机数码", "三星", 9499.0),
     ("P003", "Mate 60 Pro", "手机数码", "华为", 6999.0),
@@ -93,35 +91,12 @@ BASE_DIM_PRODUCT = [
     ("P015", "Instant Pot 多功能电压力锅", "家用电器", "Instant Pot", 899.0),
 ]
 
-# 知识库对齐新增商品（路线 A）：名称/品牌/品类与 meta.product_knowledge 的
-# active 记录逐字一致，使「知识库里有的商品真的能查到销量」成立。
-# 单价取知识库 price_range 区间中值。
-KB_DIM_PRODUCTS = [
-    ("P016", "海尔电热水器 60L 变频速热", "家用电器", "海尔", 1949.0),
-    ("P017", "三只松鼠 每日坚果 750g 混合装", "休闲零食", "三只松鼠", 99.9),
-    ("P018", "FitPro 智能手表 Pro 血氧监测", "手机数码", "FitPro", 449.0),
-    ("P019", "Redmi Note 15 Pro 5G 手机", "手机数码", "Redmi", 1749.0),
-    ("P020", "Anker 安克移动电源 20000mAh 快充版", "手机数码", "Anker", 164.0),
-]
-
-DIM_PRODUCT = BASE_DIM_PRODUCT + KB_DIM_PRODUCTS
-
 # 商品被下单的权重：低价高频商品权重高，数码家电单价高但频次低
-# 注意：只含基础商品——新增的知识库商品走独立随机流（见 KB_PRODUCT_WEIGHTS），
-# 保证已有订单的随机数序列不受影响（fixtures 稳定性约定）
 PRODUCT_WEIGHTS = {
     "P001": 6, "P002": 5, "P003": 6, "P004": 5, "P005": 6,
     "P006": 8, "P007": 8, "P008": 9, "P009": 8,
     "P010": 12, "P011": 14, "P012": 14, "P013": 13, "P014": 7, "P015": 6,
 }
-
-# 知识库商品的独立下单权重与日单量基准（独立随机流，种子 SEED + 1）
-KB_PRODUCT_WEIGHTS = {
-    "P016": 5, "P017": 9, "P018": 7, "P019": 8, "P020": 10,
-}
-BASE_DAILY_ORDERS_KB = 0.5
-# 新商品订单号从 902 起编号：901 保留给季度边界保障单
-KB_ORDER_SEQ_START = 902
 
 # 渠道维度：id 固定，保证与评测期望 SQL 稳定对应
 DIM_CHANNEL = [
@@ -201,46 +176,10 @@ def _quantity_for(unit_price: float, rng: random.Random) -> int:
     return 1
 
 
-def generate_kb_orders(rng_kb: random.Random) -> list[dict]:
-    """知识库对齐商品（P016~P020）的订单流：独立随机流，追加在主订单流之后
-
-    独立流的意义：主订单流的随机数序列不受新商品影响，已有 1252 单逐字节不变，
-    满足 fixtures「历史数据可比」的稳定性约定。订单号从 902 起编号避开边界保障单。
-    """
-    orders = []
-    product_weight = {p[0]: KB_PRODUCT_WEIGHTS[p[0]] for p in KB_DIM_PRODUCTS}
-    unit_price = {p[0]: p[4] for p in KB_DIM_PRODUCTS}
-
-    current = START_DATE
-    while current <= END_DATE:
-        expected = BASE_DAILY_ORDERS_KB * _daily_weight(current)
-        count = int(expected)
-        if rng_kb.random() < expected - count:
-            count += 1
-
-        for seq_offset in range(count):
-            product_id = _weighted_choice(rng_kb, product_weight)
-            qty = _quantity_for(unit_price[product_id], rng_kb)
-            orders.append(
-                {
-                    "order_id": f"ORD{current.strftime('%Y%m%d')}{KB_ORDER_SEQ_START + seq_offset:03d}",
-                    "customer_id": f"C{rng_kb.randint(1, 20):03d}",
-                    "product_id": product_id,
-                    "date_id": int(current.strftime("%Y%m%d")),
-                    "region_id": _weighted_choice(rng_kb, REGION_WEIGHTS),
-                    "channel_id": _weighted_choice(rng_kb, CHANNEL_WEIGHTS),
-                    "order_quantity": qty,
-                    "order_amount": round(unit_price[product_id] * qty, 2),
-                }
-            )
-        current += timedelta(days=1)
-    return orders
-
-
 def generate_orders(rng: random.Random) -> list[dict]:
     """生成订单事实行：外键全部落在维度表范围内，金额 = 单价 × 数量"""
     orders = []
-    product_weight = {p[0]: PRODUCT_WEIGHTS[p[0]] for p in BASE_DIM_PRODUCT}
+    product_weight = {p[0]: PRODUCT_WEIGHTS[p[0]] for p in DIM_PRODUCT}
     unit_price = {p[0]: p[4] for p in DIM_PRODUCT}
 
     current = START_DATE
@@ -311,13 +250,6 @@ def generate_orders(rng: random.Random) -> list[dict]:
             }
         )
     assert all(o["date_id"] in dim_date_ids for o in orders)
-
-    # 知识库对齐商品的独立订单流：追加在主流与边界保障之后，
-    # 不占用主随机数序列（历史订单保持逐字节不变）
-    rng_kb = random.Random(SEED + 1)
-    kb_orders = generate_kb_orders(rng_kb)
-    assert all(o["date_id"] in dim_date_ids for o in kb_orders)
-    orders.extend(kb_orders)
     return orders
 
 

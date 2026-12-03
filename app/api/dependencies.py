@@ -21,13 +21,11 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
-from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
-from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 from app.services.query_service import QueryService
 
 
@@ -97,18 +95,6 @@ async def get_value_es_repository() -> ValueESRepository:
     return ValueESRepository(es_client_manager.client)
 
 
-async def get_product_qdrant_repository() -> ProductQdrantRepository:
-    """创建商品知识向量检索仓储"""
-
-    return ProductQdrantRepository(qdrant_client_manager.client)
-
-
-async def get_product_es_repository() -> ProductESRepository:
-    """创建商品知识全文检索仓储"""
-
-    return ProductESRepository(es_client_manager.client)
-
-
 async def get_explain_dw_mysql_repository() -> DWMySQLRepository:
     """EXPLAIN 校验专用数仓仓储：始终走 admin 只读连接的全量基表
 
@@ -139,12 +125,6 @@ async def get_query_service(
         MetricQdrantRepository, Depends(get_metric_qdrant_repository)
     ],
     value_es_repository: Annotated[ValueESRepository, Depends(get_value_es_repository)],
-    product_qdrant_repository: Annotated[
-        ProductQdrantRepository, Depends(get_product_qdrant_repository)
-    ],
-    product_es_repository: Annotated[
-        ProductESRepository, Depends(get_product_es_repository)
-    ],
 ) -> QueryService:
     """组装一次查询所需的业务服务"""
 
@@ -157,6 +137,4 @@ async def get_query_service(
         column_qdrant_repository=column_qdrant_repository,
         metric_qdrant_repository=metric_qdrant_repository,
         value_es_repository=value_es_repository,
-        product_qdrant_repository=product_qdrant_repository,
-        product_es_repository=product_es_repository,
     )

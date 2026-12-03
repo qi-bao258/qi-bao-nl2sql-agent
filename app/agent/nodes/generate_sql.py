@@ -31,8 +31,6 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
         date_info = state["date_info"]
         db_info = state["db_info"]
         query = state["query"]
-        # 商品知识由第四路召回产出，无商品类问题时为空列表，提示词中显示为 []
-        product_knowledges = state.get("retrieved_product_knowledges") or []
 
         prompt = PromptTemplate(
             template=load_prompt("generate_sql"),
@@ -41,7 +39,6 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
                 "metric_infos",
                 "date_info",
                 "db_info",
-                "product_knowledge",
                 "query",
             ],
         )
@@ -60,9 +57,6 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
                 ),
                 "date_info": yaml.dump(date_info, allow_unicode=True, sort_keys=False),
                 "db_info": yaml.dump(db_info, allow_unicode=True, sort_keys=False),
-                "product_knowledge": yaml.dump(
-                    product_knowledges, allow_unicode=True, sort_keys=False
-                ),
                 "query": query,
             }
         )

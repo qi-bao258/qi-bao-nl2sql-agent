@@ -43,13 +43,11 @@ from app.clients.mysql_client_manager import (
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
 from app.core.log import logger
-from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
-from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 from app.services.query_service import QueryService
 
 DEFAULT_CASES = Path("evals/nl2sql_cases.jsonl")
@@ -258,10 +256,6 @@ async def main() -> int:
                 qdrant_client_manager.client
             ),
             value_es_repository=ValueESRepository(es_client_manager.client),
-            product_qdrant_repository=ProductQdrantRepository(
-                qdrant_client_manager.client
-            ),
-            product_es_repository=ProductESRepository(es_client_manager.client),
         )
         return service, dw_repository, close
 

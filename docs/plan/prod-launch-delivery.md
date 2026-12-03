@@ -22,7 +22,7 @@
 | `app_user` 表（bcrypt 密码哈希 + 角色） | `app/models/app_user.py`；初始化脚本 `app/scripts/init_prod_auth.py` |
 | 登录/续期/用户信息接口 | `app/api/routers/auth_router.py`（`/api/auth/login`、`/refresh`、`/me`） |
 | `verify_api_key` → `get_current_user`（JWT Bearer）+ `require_admin`；登录失败不区分用户名/密码错误（防枚举） | `app/api/security.py` |
-| 三个业务路由挂 JWT 门禁；采集入库限 admin | `query_router.py`、`product_router.py`、`collect_router.py` |
+| 业务路由挂 JWT 门禁；数据导入限 admin | `query_router.py`、`product_router.py`、`import_router.py` |
 | 独立审计日志（`logs/audit.log`，90 天保留）：登录成败、认证失败、越权、问数执行 | `app/core/audit.py` |
 | 生产模式缺 `JWT_SECRET` / `CHECKPOINT_DB_URL` 拒绝启动 | `app/api/lifespan.py`、`app/agent/graph.py` |
 | 前端登录页 + 顶栏用户徽章 + 401 全局处理（自动切回登录页） | `frontend/src/lib/auth.ts`、`components/LoginGate.tsx`、`App.tsx`、`lib/agentApi.ts` |
@@ -76,7 +76,7 @@ docker compose -f docker/docker-compose.yaml up -d postgres   # 新增依赖容�
 | pytest 全量 | **183 passed**（新增 14 个认证测试，原 175 无回归） |
 | ruff / tsc | 全绿 |
 | 登录 | admin/analyst 均成功；错误密码 401（审计记录） |
-| 越权 | analyst 访问采集接口 403（审计记录） |
+| 越权 | analyst 访问数据导入接口 403（审计记录） |
 | JWT admin 问数 | 2025Q1 销售总额 403128.5，28 个 SSE 事件全链路成功 |
 | JWT analyst 问数 | 同问题返回 403128.5（走 dw_analyst 脱敏视图） |
 | 视图隔离 | analyst 查 `customer_name` 返回「李\*\*」；查询不存在的 PII 列报错；跨 schema 访问基表被拒（1142） |

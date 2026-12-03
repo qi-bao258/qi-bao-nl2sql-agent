@@ -33,7 +33,6 @@ from app.agent.nodes.handle_failure import handle_failure
 from app.agent.nodes.merge_retrieved_info import merge_retrieved_info
 from app.agent.nodes.recall_column import recall_column
 from app.agent.nodes.recall_metric import recall_metric
-from app.agent.nodes.recall_product import recall_product
 from app.agent.nodes.recall_value import recall_value
 from app.agent.nodes.rewrite_query import rewrite_query
 from app.agent.nodes.run_sql import run_sql
@@ -46,13 +45,11 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
-from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
-from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 
 # StateGraph 声明整张图使用的状态结构和运行时上下文结构
 graph_builder = StateGraph(state_schema=DataAgentState, context_schema=DataAgentContext)
@@ -62,7 +59,6 @@ graph_builder.add_node("extract_keywords", extract_keywords)
 graph_builder.add_node("recall_column", recall_column)
 graph_builder.add_node("recall_value", recall_value)
 graph_builder.add_node("recall_metric", recall_metric)
-graph_builder.add_node("recall_product", recall_product)
 graph_builder.add_node("merge_retrieved_info", merge_retrieved_info)
 graph_builder.add_node("filter_metric", filter_metric)
 graph_builder.add_node("filter_table", filter_table)
@@ -81,17 +77,15 @@ graph_builder.add_node("explain_result", explain_result)
 graph_builder.add_edge(START, "rewrite_query")
 graph_builder.add_edge("rewrite_query", "extract_keywords")
 
-# 关键词抽取后并行进入四类召回，分别面向字段 字段值 业务指标和商品知识
+# 关键词抽取后并行进入三类召回，分别面向字段 字段值和业务指标
 graph_builder.add_edge("extract_keywords", "recall_column")
 graph_builder.add_edge("extract_keywords", "recall_value")
 graph_builder.add_edge("extract_keywords", "recall_metric")
-graph_builder.add_edge("extract_keywords", "recall_product")
 
-# 四路召回都完成后，再进入统一的信息合并节点
+# 三路召回都完成后，再进入统一的信息合并节点
 graph_builder.add_edge("recall_column", "merge_retrieved_info")
 graph_builder.add_edge("recall_value", "merge_retrieved_info")
 graph_builder.add_edge("recall_metric", "merge_retrieved_info")
-graph_builder.add_edge("recall_product", "merge_retrieved_info")
 
 # 合并后的候选信息继续拆成表过滤和指标过滤两条线
 graph_builder.add_edge("merge_retrieved_info", "filter_table")
@@ -240,11 +234,6 @@ if __name__ == "__main__":
                 qdrant_client_manager.client
             )
             value_es_repository = ValueESRepository(es_client_manager.client)
-            # 商品知识召回依赖的向量集合与全文索引
-            product_qdrant_repository = ProductQdrantRepository(
-                qdrant_client_manager.client
-            )
-            product_es_repository = ProductESRepository(es_client_manager.client)
 
             # 当前只需要传入原始问题，后续节点会逐步写回召回、过滤和额外上下文结果
             state = DataAgentState(query="统计华北地区的销售总额")
@@ -253,8 +242,6 @@ if __name__ == "__main__":
                 embedding_client=embedding_client_manager.client,
                 metric_qdrant_repository=metric_qdrant_repository,
                 value_es_repository=value_es_repository,
-                product_qdrant_repository=product_qdrant_repository,
-                product_es_repository=product_es_repository,
                 meta_mysql_repository=meta_mysql_repository,
                 dw_mysql_repository=dw_mysql_repository,
             )

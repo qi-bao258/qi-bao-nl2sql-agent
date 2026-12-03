@@ -12,7 +12,6 @@ from app.scripts.generate_dw_fixtures import (
     DIM_PRODUCT,
     DIM_REGION,
     END_DATE,
-    KB_DIM_PRODUCTS,
     SEED,
     START_DATE,
     build_dim_date,
@@ -122,28 +121,6 @@ def test_channel_distribution_and_scale():
     assert len(refunds) >= 60
     channel_ids = {o["channel_id"] for o in orders}
     assert channel_ids == {c[0] for c in DIM_CHANNEL}
-
-
-def test_kb_products_have_orders():
-    """知识库对齐商品（P016+）必须有订单，且覆盖全部 7 个季度
-
-    这是「知识库里有的商品真的能查到销量」的数据前提（路线 A）。
-    """
-    dim_date, orders, _ = make_data()
-    kb_ids = {p[0] for p in KB_DIM_PRODUCTS}
-    kb_orders = [o for o in orders if o["product_id"] in kb_ids]
-
-    # 每个知识库商品都有订单
-    assert {o["product_id"] for o in kb_orders} == kb_ids
-
-    # 知识库商品订单覆盖全部季度（任一季度提问都不落空）
-    date_lookup = {row["date_id"]: row for row in dim_date}
-    quarters_with_kb = {
-        (date_lookup[o["date_id"]]["year"], date_lookup[o["date_id"]]["quarter"])
-        for o in kb_orders
-    }
-    all_quarters = {(row["year"], row["quarter"]) for row in dim_date}
-    assert quarters_with_kb == all_quarters
 
 
 def test_new_tables_in_statements():

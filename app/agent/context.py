@@ -12,13 +12,11 @@ from typing import TypedDict
 
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
-from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
-from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 
 
 class DataAgentContext(TypedDict):
@@ -32,10 +30,6 @@ class DataAgentContext(TypedDict):
     metric_qdrant_repository: MetricQdrantRepository
     # 字段取值全文检索仓储，负责从 Elasticsearch 检索真实字段值
     value_es_repository: ValueESRepository
-    # 商品知识向量仓储，负责商品语义召回
-    product_qdrant_repository: ProductQdrantRepository
-    # 商品知识全文检索仓储，负责商品名与别名的精确匹配召回
-    product_es_repository: ProductESRepository
     # 元数据仓储，负责在召回结果合并时补齐字段 表 主外键等结构信息
     meta_mysql_repository: MetaMySQLRepository
     # 数仓仓储，负责在额外上下文补全时读取数据库方言 版本等执行环境信息

@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./components/Composer";
-import { CollectPanel } from "./components/CollectPanel";
 import { EmptyState } from "./components/EmptyState";
 import { HelpDialog } from "./components/HelpDialog";
 import { LoginGate, UserBadge } from "./components/LoginGate";
@@ -271,8 +270,6 @@ function App() {
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
               新会话
             </button>
-
-            <CollectPanel disabled={isStreaming} />
 
             <section>
               <div className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-ink/45">

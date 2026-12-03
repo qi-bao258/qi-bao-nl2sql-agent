@@ -380,13 +380,6 @@ VITE_DEV_PROXY_TARGET=http://127.0.0.1:8001
 - **接口鉴权**：设置 `API_KEY` 环境变量后，`/api/query` 要求请求头 `X-API-Key`；前端在 `frontend/.env` 的 `VITE_API_KEY` 中配置同一值。留空表示关闭鉴权，仅限本地开发。
 - **纵深防御（已内置）**：后端连接 `dw` 库默认走只读账号（`DW_DB_USER`/`DW_DB_PASSWORD`，仅 `GRANT SELECT`），即使上游防线全部失守，数据库层也拒绝任何写操作；未配置时回退到通用账号 `DB_USER`。
 
-对商品知识管道标为 `review`（品类低置信）的记录，提供人工审核命令行：
-
-```bash
-uv run python -m app.scripts.review_products list                                # 待审清单
-uv run python -m app.scripts.review_products approve --id <前缀> --category 手机数码  # 放行并补索引
-uv run python -m app.scripts.review_products reject --id <前缀>                   # 排除
-```
 - 数据库默认绑定本地端口，公网部署需自行加 TLS 与网络访问控制。
 - 默认口令为公开的占位值，请勿用于任何可被外部访问的环境。
 

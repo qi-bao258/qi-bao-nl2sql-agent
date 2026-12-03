@@ -21,13 +21,11 @@ from app.agent.state import DataAgentState
 from app.clients.embedding_cache import CachedEmbeddingClient
 from app.core.context import request_id_ctx_var
 from app.core.log import logger
-from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
-from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 
 
 class QueryService:
@@ -41,8 +39,6 @@ class QueryService:
         column_qdrant_repository: ColumnQdrantRepository,
         metric_qdrant_repository: MetricQdrantRepository,
         value_es_repository: ValueESRepository,
-        product_qdrant_repository: ProductQdrantRepository,
-        product_es_repository: ProductESRepository,
         explain_dw_repository: DWMySQLRepository | None = None,
     ):
         # MySQL 仓储分别负责元数据补全和真实数仓环境信息读取
@@ -57,9 +53,6 @@ class QueryService:
         self.column_qdrant_repository = column_qdrant_repository
         self.metric_qdrant_repository = metric_qdrant_repository
         self.value_es_repository = value_es_repository
-        # 商品知识召回依赖（第四路）
-        self.product_qdrant_repository = product_qdrant_repository
-        self.product_es_repository = product_es_repository
         # 编译后的 LangGraph 工作流（惰性单例，首次构造服务时编译）
         self.graph = get_graph()
 
@@ -70,8 +63,6 @@ class QueryService:
             embedding_client=self.embedding_client,
             metric_qdrant_repository=self.metric_qdrant_repository,
             value_es_repository=self.value_es_repository,
-            product_qdrant_repository=self.product_qdrant_repository,
-            product_es_repository=self.product_es_repository,
             meta_mysql_repository=self.meta_mysql_repository,
             dw_mysql_repository=self.dw_mysql_repository,
             explain_dw_repository=self.explain_dw_repository,

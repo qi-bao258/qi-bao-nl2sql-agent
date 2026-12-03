@@ -1,20 +1,18 @@
 /**
- * 数据总览弹窗（双 Tab）
+ * 数据总览弹窗
  * - 数仓数据：Agent 问数执行层的数据源（各表行数概览 + 商品维度样例），
  *   按登录角色走对应 schema，analyst 自动看到脱敏视图
- * - 知识库数据：商品知识库当前入库记录（召回层真相源）
+ * - admin 附加导入入口：业务导出文件 -> 电商数仓（严格全有或全无）
  * 与 HelpDialog 保持同一套弹窗布局与交互（遮罩/Escape/关闭按钮）
  */
 import { AlertTriangle, CheckCircle2, Database, Loader2, RefreshCw, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchDwOverview,
-  fetchProducts,
   importDwData,
   type DwOverviewResponse,
   type ImportIssue,
   type ImportRejectedError,
-  type ProductRecord,
 } from "../lib/agentApi";
 import { cn } from "../lib/format";
 import { loadAuth } from "../lib/auth";
@@ -24,17 +22,10 @@ type ProductDataDialogProps = {
   onClose: () => void;
 };
 
-type TabKey = "dw" | "kb";
-
 type DwLoadState =
   | { kind: "loading" }
   | { kind: "error"; message: string }
   | { kind: "ready"; overview: DwOverviewResponse };
-
-type KbLoadState =
-  | { kind: "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; products: ProductRecord[]; total: number };
 
 /** 数仓表 -> 中文展示名（行数概览用） */
 const DW_TABLE_LABELS: Record<string, { label: string; kind: "fact" | "dim" }> = {
@@ -46,36 +37,6 @@ const DW_TABLE_LABELS: Record<string, { label: string; kind: "fact" | "dim" }> =
   dim_channel: { label: "渠道维度", kind: "dim" },
   dim_date: { label: "日期维度", kind: "dim" },
 };
-
-/** 商品状态 -> 展示标签 */
-const STATUS_LABELS: Record<string, { label: string; className: string }> = {
-  active: { label: "已入库", className: "bg-moss/15 text-moss" },
-  pending: { label: "待处理", className: "bg-amber-500/15 text-amber-700" },
-  review: { label: "待人工审核", className: "bg-amber-500/15 text-amber-700" },
-  excluded: { label: "已排除", className: "bg-ink/10 text-ink/50" },
-  inactive: { label: "已下架", className: "bg-ink/10 text-ink/50" },
-};
-
-function statusBadge(status: string) {
-  const meta = STATUS_LABELS[status] ?? {
-    label: status,
-    className: "bg-ink/10 text-ink/50",
-  };
-  return (
-    <span className={cn("px-1.5 py-0.5 text-[11px] font-medium", meta.className)}>
-      {meta.label}
-    </span>
-  );
-}
-
-function formatPrice(priceRange: ProductRecord["price_range"]) {
-  if (priceRange.min == null) return null;
-  const currency = priceRange.currency === "CNY" || !priceRange.currency ? "¥" : priceRange.currency;
-  if (priceRange.max != null && priceRange.max !== priceRange.min) {
-    return `${currency}${priceRange.min} ~ ${currency}${priceRange.max}`;
-  }
-  return `${currency}${priceRange.min}`;
-}
 
 /** 状态行：加载中 / 加载失败 / 空数据 三种提示 */
 function StatusBlock({
@@ -264,7 +225,7 @@ function ImportPanel({ onImported }: { onImported: () => void }) {
   );
 }
 
-/** 数仓数据 Tab：表行数概览 + 商品维度样例（admin 附加导入入口） */
+/** 数仓数据面板：表行数概览 + 商品维度样例（admin 附加导入入口） */
 function DwPanel({
   state,
   onRetry,
@@ -373,9 +334,7 @@ function DwPanel({
 }
 
 export function ProductDataDialog({ open, onClose }: ProductDataDialogProps) {
-  const [tab, setTab] = useState<TabKey>("dw");
   const [dwState, setDwState] = useState<DwLoadState>({ kind: "loading" });
-  const [kbState, setKbState] = useState<KbLoadState>({ kind: "loading" });
 
   const loadDw = useCallback(async () => {
     setDwState({ kind: "loading" });
@@ -390,26 +349,12 @@ export function ProductDataDialog({ open, onClose }: ProductDataDialogProps) {
     }
   }, []);
 
-  const loadKb = useCallback(async () => {
-    setKbState({ kind: "loading" });
-    try {
-      const response = await fetchProducts();
-      setKbState({ kind: "ready", products: response.products, total: response.total });
-    } catch (error) {
-      setKbState({
-        kind: "error",
-        message: `商品数据加载失败：${error instanceof Error ? error.message : String(error)}`,
-      });
-    }
-  }, []);
-
-  // 每次打开都重新拉取，保证两个 Tab 看到的都是当前状态
+  // 每次打开都重新拉取，保证看到的是当前状态
   useEffect(() => {
     if (open) {
       void loadDw();
-      void loadKb();
     }
-  }, [open, loadDw, loadKb]);
+  }, [open, loadDw]);
 
   useEffect(() => {
     if (!open) return;
@@ -421,46 +366,6 @@ export function ProductDataDialog({ open, onClose }: ProductDataDialogProps) {
   }, [open, onClose]);
 
   if (!open) return null;
-
-  const kbCounts =
-    kbState.kind === "ready"
-      ? kbState.products.reduce<Record<string, number>>((acc, product) => {
-          acc[product.status] = (acc[product.status] ?? 0) + 1;
-          return acc;
-        }, {})
-      : {};
-
-  const subtitle =
-    tab === "dw"
-      ? dwState.kind === "ready"
-        ? "问数回答的数据来源 · 按角色权限展示"
-        : "Agent 问数的执行层数据源（只读视图）"
-      : kbState.kind === "ready"
-        ? `知识库共 ${kbState.total} 条记录${
-            Object.keys(kbCounts).length > 0
-              ? ` · ${Object.entries(kbCounts)
-                  .map(([status, count]) => `${STATUS_LABELS[status]?.label ?? status} ${count}`)
-                  .join(" · ")}`
-              : ""
-          }`
-        : "商品知识库真相源（只读视图）";
-
-  const tabButton = (key: TabKey, label: string) => (
-    <button
-      key={key}
-      type="button"
-      onClick={() => setTab(key)}
-      className={cn(
-        "h-7 border px-3 text-xs font-medium transition",
-        tab === key
-          ? "border-moss/40 bg-moss/15 text-moss"
-          : "border-transparent text-ink/50 hover:text-ink",
-      )}
-      aria-pressed={tab === key}
-    >
-      {label}
-    </button>
-  );
 
   return (
     <div
@@ -481,11 +386,8 @@ export function ProductDataDialog({ open, onClose }: ProductDataDialogProps) {
               <Database className="h-4 w-4 text-moss" aria-hidden="true" />
               数据总览
             </div>
-            <div className="mt-0.5 text-xs text-ink/45">{subtitle}</div>
-            {/* Tab 切换：数仓数据为默认，与问数主链路保持一致 */}
-            <div className="mt-3 flex items-center gap-1" role="tablist">
-              {tabButton("dw", "数仓数据")}
-              {tabButton("kb", "知识库数据")}
+            <div className="mt-0.5 text-xs text-ink/45">
+              Agent 问数的执行层数据源 · 按角色权限展示
             </div>
           </div>
           <button
@@ -500,68 +402,7 @@ export function ProductDataDialog({ open, onClose }: ProductDataDialogProps) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {tab === "dw" ? (
-            <DwPanel state={dwState} onRetry={loadDw} onImported={loadDw} />
-          ) : kbState.kind === "loading" ? (
-            <StatusBlock
-              icon={<Loader2 className="h-6 w-6 animate-spin text-ink/35" aria-hidden="true" />}
-              message="正在加载商品数据…"
-            />
-          ) : kbState.kind === "error" ? (
-            <StatusBlock
-              icon={<span className="text-2xl text-tomato">✕</span>}
-              message={kbState.message}
-              onRetry={loadKb}
-            />
-          ) : kbState.products.length === 0 ? (
-            <StatusBlock
-              icon={<Database className="h-6 w-6 text-ink/25" aria-hidden="true" />}
-              message="知识库还没有商品数据。点击侧栏「更新知识库」采集并入库后，这里会展示已加载的商品信息。"
-            />
-          ) : (
-            <ul className="space-y-2">
-              {kbState.products.map((product) => {
-                const price = formatPrice(product.price_range);
-                const attributeText = Object.entries(product.attributes)
-                  .slice(0, 4)
-                  .map(([key, value]) => `${key}:${value}`)
-                  .join(" · ");
-                return (
-                  <li
-                    key={product.id}
-                    className="border border-ink/10 bg-white/60 px-4 py-3 transition hover:border-moss/35 hover:bg-white/80"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium leading-5 text-ink" title={product.name}>
-                          {product.name || "（无名称）"}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink/50">
-                          {product.brand ? <span>{product.brand}</span> : null}
-                          {product.category ? (
-                            <span className="bg-moss/10 px-1.5 py-0.5 text-moss">{product.category}</span>
-                          ) : null}
-                          {price ? <span className="font-medium text-ink/70">{price}</span> : null}
-                          {product.source_domain ? <span>{product.source_domain}</span> : null}
-                        </div>
-                      </div>
-                      {statusBadge(product.status)}
-                    </div>
-                    {attributeText ? (
-                      <div className="mt-1.5 truncate text-[11px] text-ink/40" title={attributeText}>
-                        {attributeText}
-                      </div>
-                    ) : null}
-                    {product.review_summary ? (
-                      <div className="mt-1 line-clamp-2 text-[11px] leading-4.5 text-ink/45">
-                        {product.review_summary}
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <DwPanel state={dwState} onRetry={loadDw} onImported={loadDw} />
         </div>
 
         <div className="shrink-0 border-t border-ink/10 px-5 py-3 text-right">

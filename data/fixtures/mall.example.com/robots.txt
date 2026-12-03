@@ -1,7 +1,0 @@
-User-agent: shopkeeper-agent-research-bot
-Disallow: /private/
-Disallow: /cart
-Crawl-delay: 4
-
-User-agent: *
-Disallow: /

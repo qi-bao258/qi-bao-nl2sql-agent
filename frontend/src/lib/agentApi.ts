@@ -1,6 +1,6 @@
 /**
  * 智能体接口客户端
- * 封装后端 /api/query SSE 流式接口与 /api/collect 知识库更新接口
+ * 封装后端 /api/query SSE 流式接口、数据总览与数据导入接口
  *
  * 2026-12-02 认证改造：静态 X-API-Key 换成 JWT Bearer 令牌（见 lib/auth.ts），
  * 任何接口返回 401 时统一清登录态并广播事件，由 LoginGate 切回登录页。
@@ -13,38 +13,6 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? ""
 type QueryOptions = {
   signal?: AbortSignal;
   onEvent: (event: AgentEvent) => void;
-};
-
-/** 知识库更新作业状态（后端 CollectService 状态机快照） */
-export type CollectJobState = {
-  status: "idle" | "running" | "success" | "failed";
-  started_at: string | null;
-  finished_at: string | null;
-  stages: {
-    collect?: {
-      fetched?: number;
-      resumed_from_manifest?: number;
-      skipped_robots?: number;
-      skipped_other?: number;
-      skipped_source_disabled?: number;
-      circuit_breaked?: string[];
-      by_domain?: Record<string, { fetched: number; resumed: number; skipped: number }>;
-      source_health?: Record<string, string>;
-      warnings?: string[];
-    };
-    pipeline?: {
-      total?: number;
-      merged?: number;
-      near_merged?: number;
-      active?: number;
-      excluded?: number;
-      pending?: number;
-      unchanged?: number;
-      deactivated?: string[];
-      review?: string[];
-    };
-  };
-  error: string | null;
 };
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -63,57 +31,6 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`接口请求失败：HTTP ${response.status}`);
   }
   return (await response.json()) as T;
-}
-
-/** 触发知识库更新作业；409 表示已有作业在运行，此时直接返回其状态 */
-export async function triggerCollect(): Promise<CollectJobState> {
-  const response = await fetch(`${API_BASE_URL}/api/collect`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...authHeaders(),
-    },
-  });
-  if (response.status === 401) {
-    handleUnauthorized();
-  }
-  if (response.ok || response.status === 409) {
-    return (await response.json()) as CollectJobState;
-  }
-  throw new Error(`触发失败：HTTP ${response.status}`);
-}
-
-/** 轮询知识库更新作业状态 */
-export function fetchCollectStatus(): Promise<CollectJobState> {
-  return requestJson<CollectJobState>(`${API_BASE_URL}/api/collect/status`);
-}
-
-/** 商品知识库单条记录（只读展示用） */
-export type ProductRecord = {
-  id: string;
-  name: string;
-  brand: string;
-  category: string;
-  status: string;
-  price_range: { min?: number; max?: number; currency?: string };
-  attributes: Record<string, string>;
-  aliases: string[];
-  review_summary: string;
-  source_domain: string;
-  source_url: string;
-  updated_at: string;
-};
-
-/** GET /api/products 响应：知识库当前商品数据总览 */
-export type ProductsResponse = {
-  total: number;
-  limit: number;
-  products: ProductRecord[];
-};
-
-/** 拉取知识库当前商品数据（只读，最近更新优先） */
-export function fetchProducts(): Promise<ProductsResponse> {
-  return requestJson<ProductsResponse>(`${API_BASE_URL}/api/products`);
 }
 
 /** 数仓单表行数概览 */

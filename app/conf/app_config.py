@@ -136,14 +136,6 @@ class MemoryConfig:
 
 
 @dataclass
-class AlignmentConfig:
-    """商品品类自动对齐配置（M3）"""
-
-    # LLM 映射置信度阈值：达到则自动归入枚举，低于则进入人工审核
-    confidence_threshold: float
-
-
-@dataclass
 class AppConfig:
     """项目级总配置入口"""
 
@@ -162,7 +154,6 @@ class AppConfig:
     api: ApiConfig
     checkpoint: CheckpointConfig
     memory: MemoryConfig
-    alignment: AlignmentConfig
 
 
 # 从当前文件位置回到项目根目录，再定位到 conf/app_config.yaml
