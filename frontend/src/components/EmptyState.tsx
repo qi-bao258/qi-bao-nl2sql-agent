@@ -2,7 +2,7 @@
  * 首页空状态组件
  * 展示产品入口信息和可点击的示例问数问题
  */
-import { LineChart, Search, ShoppingBag, Sparkles } from "lucide-react";
+import { Database, LineChart, Search, Sparkles } from "lucide-react";
 
 type EmptyStateProps = {
   examples: string[];
@@ -21,9 +21,9 @@ const highlights = [
     description: "生成 → 白名单校验 → 执行，失败自动修正（最多 3 次）",
   },
   {
-    label: "商品知识库",
-    icon: ShoppingBag,
-    description: "合规采集的商品知识，辅助理解口语化提问",
+    label: "数据导入",
+    icon: Database,
+    description: "业务数据 CSV/XLSX 导入数仓，严格校验全有或全无",
   },
 ];
 

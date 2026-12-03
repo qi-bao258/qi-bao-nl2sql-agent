@@ -35,7 +35,7 @@ import type { AgentEvent, ChatMessage, StepState } from "./types/agent";
 const examples = [
   "统计 2025 年第一季度各大区的 GMV，并按 GMV 从高到低排序",
   "2025 年 3 月哪个商品品类销售额最高？它的销量是多少？",
-  "充电宝最近有哪些商品？卖得怎么样？",
+  "2025 年退货金额最高的商品是哪个？退了多少？",
   "对比 2025 年 3 月和 4 月的销售额，算环比增长率",
 ];
 

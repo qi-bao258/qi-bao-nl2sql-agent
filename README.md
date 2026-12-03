@@ -21,7 +21,7 @@
 
 > **来源与改编说明**：本项目为个人实践项目，初始版本与整体思路来源于 [ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 中的 [实战项目-电商问数](https://github.com/didilili/ai-agents-from-zero/tree/main/%E5%AE%9E%E6%88%98%E9%A1%B9%E7%9B%AE-%E7%94%B5%E5%95%86%E9%97%AE%E6%95%B0)，业务原型参考自尚硅谷「大模型智能体掌柜问数」。本仓库在其基础上重构了配置管理、补齐了可复现的启动文档，并完成开源工程化整理。原始代码版权归原作者所有，遵循 MIT 协议，详见 [来源与许可](#license)。
 
-![电商问数前端首页：样例问题、自然语言输入和智能数据分析 Agent 界面](docs/images/shopkeeper-agent-home.jpg)
+![电商问数前端首页：登录后的主界面，含多路召回、SQL 闭环与数据导入三项能力卡片和示例问数问题](docs/screenshots/02-main.png)
 
 <a id="project-introduction"></a>
 
@@ -76,7 +76,29 @@
 | 元数据知识库构建 | 抽取出数仓中的表、字段、指标和字段取值，写入结构化库、向量库和全文索引 | `MySQL` / `Qdrant` / `Elasticsearch` / `TEI` |
 | 自然语言问数     | 基于用户问题完成召回、上下文整理、SQL 生成校验执行，并把过程流式返回前端 | `LangGraph` / `FastAPI` / `SSE` / `React`    |
 
-![电商问数查询结果页：LangGraph 执行流程、SQL 校验执行和查询结果表格](docs/images/shopkeeper-agent-query-result.jpg)
+![一次真实问数的回答卡片：LangGraph 执行流程、本次执行的 SQL、查询结果表格与自然语言结论](docs/screenshots/03-chat.png)
+
+<a id="screenshots"></a>
+
+## 📸 功能截图
+
+> 以下截图均来自本地真实运行（fixtures 演示数据，模型为 GLM-5.3-Flash）。
+
+**一次完整的自然语言问数**：提问「2025 年第一季度总销售额是多少？」后，前端展示 LangGraph 各节点的执行进度（改写 → 抽取关键词 → 三路召回 → 过滤 → 生成），回答卡片内含实际执行的 SQL（可折叠查看）、查询结果表格与自然语言结论。
+
+![完整问数对话：执行流程、SQL、结果与结论](docs/screenshots/03-chat.png)
+
+**数据总览（含数据导入入口，仅 admin 可见）**：一张弹窗看清数仓各表行数（订单事实 1252 / 退款事实 122 / 商品维度 15 等）与商品维度样例；admin 可直接上传 CSV/XLSX 导入订单数据——字段中文别名映射、逐行校验、严格全有或全无，任意一行不合法整批拒绝并给出行号级错误定位。
+
+![数据总览弹窗：表行数概览、商品样例与 CSV/XLSX 导入面板](docs/screenshots/04-data-overview.png)
+
+**使用说明**：面向业务人员的内置教程——三个数据来源（元数据库负责「找对字段」、数仓负责「算出答案」）的职责、适用场景与限制，以及提问技巧和权限差异说明。
+
+![使用说明弹窗：这是什么、如何使用、数据来源](docs/screenshots/05-help.png)
+
+**登录与权限**：JWT 双角色门禁，`admin` 可用数据导入与全部明细，`analyst` 连接脱敏视图（客户敏感列物理不可见）。
+
+![登录页](docs/screenshots/01-login.png)
 
 ## 🛠️ 项目技术栈
 
