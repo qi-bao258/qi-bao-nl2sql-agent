@@ -1,0 +1,5 @@
+﻿mysql
+kibana
+qdrant
+elasticsearch
+embedding

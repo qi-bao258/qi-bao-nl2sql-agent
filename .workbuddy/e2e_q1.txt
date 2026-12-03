@@ -1,0 +1,26 @@
+data: {"type": "progress", "step": "抽取关键词", "status": "running"}
+
+data: {"type": "progress", "step": "抽取关键词", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段信息", "status": "running"}
+
+data: {"type": "progress", "step": "召回指标信息", "status": "running"}
+
+data: {"type": "progress", "step": "召回商品知识", "status": "running"}
+
+data: {"type": "progress", "step": "召回字段取值", "status": "running"}
+
+data: {"type": "progress", "step": "召回商品知识", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段取值", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段信息", "status": "success"}
+
+data: {"type": "progress", "step": "召回指标信息", "status": "success"}
+
+data: {"type": "progress", "step": "合并召回信息", "status": "running"}
+
+data: {"type": "progress", "step": "合并召回信息", "status": "error"}
+
+data: {"type": "error", "message": "查询执行失败，请稍后重试或换一种问法。", "request_id": "a4611f22-2dc1-46ae-ba7d-d0522ea6c4fb"}
+

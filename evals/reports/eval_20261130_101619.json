@@ -1,0 +1,1241 @@
+{
+  "generated_at": "2026-11-30T10:16:19.327835",
+  "total": 61,
+  "passed": 9,
+  "failed": 4,
+  "errored": 48,
+  "pass_rate": 14.75,
+  "sql_match": 0,
+  "ordered_match": 2,
+  "order_sensitive_total": 53,
+  "results": [
+    {
+      "id": "channel_top_orders",
+      "question": "订单数最多的渠道是哪个",
+      "tags": [
+        "渠道",
+        "聚合排序"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT dc.channel_name AS 渠道名称, COUNT(fo.order_id) AS 订单数 FROM fact_order fo JOIN dim_channel dc ON fo.channel_id = dc.channel_id GROUP BY dc.channel_id, dc.channel_name ORDER BY 订单数 DESC LIMIT 1;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 34645,
+      "reason": null
+    },
+    {
+      "id": "refund_2025_by_quarter",
+      "question": "2025年各季度的退款金额分别是多少",
+      "tags": [
+        "退款",
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT d.quarter AS 季度, SUM(r.refund_amount) AS 退款金额 FROM fact_refund r INNER JOIN dim_date d ON r.refund_date_id = d.date_id WHERE d.date_id BETWEEN 20250101 AND 20251231 GROUP BY d.quarter ORDER BY d.quarter;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 4,
+      "actual_rows": 4,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 37112,
+      "reason": null
+    },
+    {
+      "id": "refund_2026q2_appliance",
+      "question": "2026年第二季度家用电器品类的退款金额是多少",
+      "tags": [
+        "退款",
+        "多表关联",
+        "时间过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(fr.refund_amount) AS 退款金额 FROM fact_refund fr JOIN fact_order fo ON fr.order_id = fo.order_id JOIN dim_product dp ON fo.product_id = dp.product_id WHERE dp.category = '家用电器' AND fr.refund_date_id >= 20260401 AND fr.refund_date_id <= 20260630",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 27644,
+      "reason": null
+    },
+    {
+      "id": "refund_quality_qty",
+      "question": "质量问题导致的退款总数量是多少",
+      "tags": [
+        "退款",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(refund_quantity) AS 质量问题退款总数量 FROM fact_refund WHERE refund_reason = '质量问题';",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 89668,
+      "reason": null
+    },
+    {
+      "id": "refund_2026h1_monthly",
+      "question": "2026年上半年每个月的退款金额分别是多少",
+      "tags": [
+        "退款",
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT refund_date_id DIV 100 AS 月份, SUM(refund_amount) AS 退款金额 FROM fact_refund WHERE refund_date_id BETWEEN 20260101 AND 20260630 GROUP BY refund_date_id DIV 100 ORDER BY 月份;",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 6,
+      "actual_rows": 6,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(1, 7683.0)",
+          "(2, 13158.5)",
+          "(3, 20444.0)",
+          "(4, 4456.0)",
+          "(5, 4809.0)"
+        ],
+        "extra": [
+          "(202601, 7683.0)",
+          "(202602, 13158.5)",
+          "(202603, 20444.0)",
+          "(202604, 4456.0)",
+          "(202605, 4809.0)"
+        ],
+        "missing_count": 6,
+        "extra_count": 6
+      },
+      "elapsed_ms": 67861,
+      "reason": null
+    },
+    {
+      "id": "dim_counts",
+      "question": "数仓里一共有多少个商品和多少位客户",
+      "tags": [
+        "聚合"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT (SELECT COUNT(*) FROM dim_product) AS 商品总数, (SELECT COUNT(*) FROM dim_customer) AS 客户总数;",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(20, 15)"
+        ],
+        "extra": [
+          "(15, 20)"
+        ],
+        "missing_count": 1,
+        "extra_count": 1
+      },
+      "elapsed_ms": 18755,
+      "reason": null
+    },
+    {
+      "id": "region_gmv_rank",
+      "question": "各地区的销售额从高到低排序",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT r.region_name AS 地区, SUM(f.order_amount) AS 销售额 FROM fact_order f JOIN dim_region r ON f.region_id = r.region_id GROUP BY r.region_id, r.region_name ORDER BY 销售额 DESC",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 5,
+      "actual_rows": 6,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "('华东', 1277137.5)"
+        ],
+        "extra": [
+          "('华东', 883423.5)",
+          "('华东', 393714.0)"
+        ],
+        "missing_count": 1,
+        "extra_count": 2
+      },
+      "elapsed_ms": 45284,
+      "reason": null
+    },
+    {
+      "id": "channel_douyin_2025",
+      "question": "抖音直播渠道2025年的销售额是多少",
+      "tags": [
+        "渠道",
+        "时间过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(fo.order_amount) AS 销售额 FROM fact_order fo INNER JOIN dim_channel dc ON fo.channel_id = dc.channel_id WHERE dc.channel_name = '抖音直播' AND fo.date_id BETWEEN 20250101 AND 20251231;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 37080,
+      "reason": null
+    },
+    {
+      "id": "time_2026q1_orders",
+      "question": "2026年第一季度的订单量是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(f.order_id) AS 订单量 FROM fact_order f INNER JOIN dim_date d ON f.date_id = d.date_id WHERE d.quarter = 'Q1' AND d.date_id BETWEEN 20260101 AND 20261231;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 33151,
+      "reason": null
+    },
+    {
+      "id": "top10_orders",
+      "question": "金额最高的10笔订单的订单号和金额是多少",
+      "tags": [
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT order_id AS 订单号, order_amount AS 金额 FROM fact_order ORDER BY order_amount DESC LIMIT 10;",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 10,
+      "actual_rows": 10,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(9499.0, 'ORD20250108001')",
+          "(9499.0, 'ORD20250111001')",
+          "(9499.0, 'ORD20250121001')",
+          "(9499.0, 'ORD20250207001')",
+          "(9499.0, 'ORD20250309001')"
+        ],
+        "extra": [
+          "('ORD20250121001', 9499.0)",
+          "('ORD20250324001', 9499.0)",
+          "('ORD20250430002', 9499.0)",
+          "('ORD20250108001', 9499.0)",
+          "('ORD20250423001', 9499.0)"
+        ],
+        "missing_count": 10,
+        "extra_count": 10
+      },
+      "elapsed_ms": 217104,
+      "reason": null
+    },
+    {
+      "id": "refund_ratio",
+      "question": "退款总金额占总销售额的比例是多少",
+      "tags": [
+        "退款",
+        "指标"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT r.total_refund_amount / o.total_order_amount AS `退款金额占总销售额比例` FROM (SELECT SUM(refund_amount) AS total_refund_amount FROM fact_refund) r CROSS JOIN (SELECT SUM(order_amount) AS total_order_amount FROM fact_order) o",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 140603,
+      "reason": null
+    },
+    {
+      "id": "time_2025w1_qty",
+      "question": "2025年1月1日到7日的总销售数量是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(order_quantity) AS 总销售数量 FROM fact_order WHERE date_id BETWEEN 20250101 AND 20250107;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 29255,
+      "reason": null
+    },
+    {
+      "id": "member_gold_amount",
+      "question": "黄金会员的消费总额是多少",
+      "tags": [
+        "多表关联",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(fact_order.order_amount) AS 消费总额 FROM fact_order JOIN dim_customer ON fact_order.customer_id = dim_customer.customer_id WHERE dim_customer.member_level = '黄金'",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 19331,
+      "reason": null
+    },
+    {
+      "id": "empty_2026q4",
+      "question": "2026年第四季度的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "空结果"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 161416,
+      "reason": "查询执行失败：Error code: 402 - {'code': 30001, 'message': 'Sorry, your account balance is insufficient', 'data': None}"
+    },
+    {
+      "id": "north_refund_reason",
+      "question": "华北地区的退款原因分布是怎样的",
+      "tags": [
+        "退款",
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 20873,
+      "reason": "查询执行失败：Error code: 402 - {'code': 30001, 'message': 'Sorry, your account balance is insufficient', 'data': None}"
+    },
+    {
+      "id": "refund_no_reason_count",
+      "question": "七天无理由退款一共有多少笔",
+      "tags": [
+        "退款",
+        "过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 222,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_h1_2025",
+      "question": "2025年上半年的总销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 312,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_aov",
+      "question": "各渠道的平均订单金额分别是多少",
+      "tags": [
+        "渠道",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 212,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "gender_f_2025",
+      "question": "女性客户在2025年一共下了多少笔订单",
+      "tags": [
+        "多表关联",
+        "时间过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 237,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_reason_dist",
+      "question": "每种退款原因各有多少笔退款",
+      "tags": [
+        "退款",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 9397,
+      "reason": "查询执行失败：Error code: 402 - {'code': 30001, 'message': 'Sorry, your account balance is insufficient', 'data': None}"
+    },
+    {
+      "id": "channel_gmv_rank",
+      "question": "各渠道的总销售额是多少，从高到低排",
+      "tags": [
+        "渠道",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 297,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "max_qty_order",
+      "question": "单笔购买数量最多的订单是哪一笔",
+      "tags": [
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 241,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_partial_count",
+      "question": "有多少笔退款是部分退款，也就是退款金额小于订单金额",
+      "tags": [
+        "退款",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 294,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "brand_top5",
+      "question": "销售额最高的5个品牌是哪些",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 283,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_tmall_monthly_2026",
+      "question": "天猫旗舰店2026年每个月的销售额分别是多少",
+      "tags": [
+        "渠道",
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 328,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_202607_daily",
+      "question": "2026年7月每天的订单量是多少，按日期排列",
+      "tags": [
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 318,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_top_product",
+      "question": "退款金额最高的商品是哪个",
+      "tags": [
+        "退款",
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 331,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_202503_orders",
+      "question": "2025年3月一共有多少笔订单",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 311,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "brand_apple_quarters",
+      "question": "苹果品牌各季度的销售额分别是多少",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 333,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_latest_quarter_gmv",
+      "question": "2026年第三季度的成交总额是多少",
+      "tags": [
+        "时间过滤",
+        "指标"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 291,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "top_customer",
+      "question": "消费金额最高的客户是谁",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 293,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_cross_quarter",
+      "question": "2025年3月15日到4月15日之间的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "跨季度"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 274,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_order_count",
+      "question": "一共有多少笔订单发生过退款",
+      "tags": [
+        "退款",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 302,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "cat_phone_2025",
+      "question": "手机数码品类2025年的销售额是多少",
+      "tags": [
+        "多表关联",
+        "时间过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 332,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "member_orders",
+      "question": "各会员等级分别有多少笔订单",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 323,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "bottom3_category_qty",
+      "question": "销量最低的3个品类是哪些",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 343,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "region_gmv_east",
+      "question": "华东地区的总销售额是多少",
+      "tags": [
+        "多表关联",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 281,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "region_orders",
+      "question": "各地区的订单数分别是多少",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 294,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "avg_order_amount",
+      "question": "所有订单的平均金额是多少",
+      "tags": [
+        "聚合",
+        "指标"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 273,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_20250214_amount",
+      "question": "2025年2月14日当天的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 345,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_2025q4",
+      "question": "2025年第四季度的退款金额是多少",
+      "tags": [
+        "退款",
+        "时间过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 291,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "top_refund_reason",
+      "question": "退款笔数最多的原因是哪个",
+      "tags": [
+        "退款",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 316,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_2025_quarters",
+      "question": "2025年各季度的销售额分别是多少",
+      "tags": [
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 280,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_gt1000",
+      "question": "退款金额超过1000元的退款记录有多少条",
+      "tags": [
+        "退款",
+        "过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 343,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "iphone_customer_count",
+      "question": "一共有多少位客户购买过iPhone 15 Pro",
+      "tags": [
+        "多表关联",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 274,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_total",
+      "question": "所有订单的退款总金额是多少",
+      "tags": [
+        "退款",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 294,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_guanhua_east",
+      "question": "直营官网渠道在华东地区的销售额是多少",
+      "tags": [
+        "渠道",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 290,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_offline_refund",
+      "question": "线下门店渠道的退款总金额是多少",
+      "tags": [
+        "渠道",
+        "退款",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 351,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "top5_product_amount",
+      "question": "销售额最高的前5个商品是哪些",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 347,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_jd_2026q2_qty",
+      "question": "京东自营2026年第二季度的销售数量是多少",
+      "tags": [
+        "渠道",
+        "时间过滤"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 331,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "monthly_2025",
+      "question": "2025年每个月的销售额趋势是怎样的",
+      "tags": [
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 343,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_orders",
+      "question": "每个渠道各有多少笔订单",
+      "tags": [
+        "渠道",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 289,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "top3_customer",
+      "question": "消费额最高的前3位客户是谁",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 292,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "orders_gt10000",
+      "question": "订单金额超过1万元的订单有多少笔",
+      "tags": [
+        "过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 272,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_q1_gmv",
+      "question": "2025年第一季度的总销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 334,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "cat_qty_rank",
+      "question": "各品类的总销量排名是怎样的",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 292,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "orders_2026_by_quarter",
+      "question": "2026年各季度的订单量对比是怎样的",
+      "tags": [
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 307,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_202609",
+      "question": "2026年9月的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 271,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "refund_202503_by_order",
+      "question": "2025年3月产生的订单最终一共退了多少钱",
+      "tags": [
+        "退款",
+        "时间过滤",
+        "多表关联"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 319,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "time_2025q2q3",
+      "question": "2025年第二季度和第三季度的合计销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 300,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    },
+    {
+      "id": "channel_2025q4_gmv",
+      "question": "2025年第四季度各渠道的GMV分别是多少",
+      "tags": [
+        "渠道",
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "error",
+      "agent_sql": null,
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": null,
+      "actual_rows": null,
+      "diff": null,
+      "elapsed_ms": 320,
+      "reason": "未能从知识库中找到与问题相关的数据表，可能问法过于宽泛、超出了当前知识库覆盖的业务范围，或知识库尚未构建。请尝试换一种更具体的问法（指明指标或业务对象），或先执行元数据知识库构建。"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Caddy 反向代理：TLS 终止 + 前端静态托管 + API 反代（评审方案 M2/M5）
+# SITE_ADDRESS 决定监听地址：
+#   - 生产域名：SITE_ADDRESS=data.example.com（Caddy 自动申请 Let's Encrypt 证书）
+#   - 内网/本机：SITE_ADDRESS=localhost（自动签发内部自签证书）
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# API 全部反代给后端多 worker 进程
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# 健康探针直通
+	handle /healthz {
+		reverse_proxy backend:8000
+	}
+
+	# SPA 静态托管：找不到的路径回退 index.html（前端路由兜底）
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

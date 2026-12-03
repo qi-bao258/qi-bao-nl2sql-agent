@@ -172,6 +172,7 @@ LLM_API_KEY=your_real_api_key
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `LLM_API_KEY` | 无 | 大模型 API Key，必填 |
+| `API_KEY` | 空 | `/api/query` 接口鉴权 Key，留空关闭鉴权（仅限本地）；生产必须设置 |
 | `DB_HOST` | `localhost` | 后端连接 MySQL 的主机 |
 | `DB_PORT` | `3306` | 后端连接端口，同时作为容器端口映射 |
 | `DB_USER` | `shopkeeper` | 应用数据库账号 |
@@ -257,7 +258,39 @@ uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml
 
 这一步会把表字段元数据写入 MySQL，把字段和指标向量写入 Qdrant，并把字段真实取值写入 Elasticsearch。
 
-### 8. 启动后端
+#### 数仓 fixtures 再生成（可选）
+
+数仓演示数据由固定种子的生成器产出（7 个连续季度 2025Q1~2026Q3，含渠道维度表 `dim_channel`、退款事实表 `fact_refund`，可重复生成）：
+
+```bash
+# 只重新生成 docker/mysql/dw.sql（供全新部署的 MySQL 容器初始化）
+uv run python -m app.scripts.generate_dw_fixtures
+
+# 同时把生成结果直接应用到当前运行中的 MySQL（本地联调，免重建容器）
+uv run python -m app.scripts.generate_dw_fixtures --apply
+```
+
+应用后需要重建元数据知识库（上一条命令），新表/新指标才会进入召回索引。
+
+### 8. NL2SQL 评测回归
+
+```bash
+# 全量评测（61 条用例，走完整问数链路，含 LLM 调用，约 20~30 分钟）
+uv run python -m app.scripts.run_eval
+
+# 冒烟：只跑前 N 条
+uv run python -m app.scripts.run_eval --limit 5
+
+# 按标签过滤（时间过滤/退款/渠道/多表关联/聚合排序/空结果）
+uv run python -m app.scripts.run_eval --tags 退款,渠道
+
+# 调整并发度与报告目录
+uv run python -m app.scripts.run_eval --concurrency 3 --report-dir evals/reports
+```
+
+评测用例在 `evals/nl2sql_cases.jsonl`，每条包含自然语言问题、期望 SQL 与标签。运行器把 Agent 全链路生成的 SQL 执行结果与期望 SQL 现场执行结果做集合比较（列别名与行顺序不影响判定），输出通过率、失败样例与差异摘要，JSON 报告写入 `evals/reports/`。有失败时进程以非零码退出，可直接接入 CI 门禁。
+
+### 9. 启动后端
 
 ```bash
 uv run fastapi dev main.py
@@ -285,7 +318,7 @@ SSE 消息类型：
 | `result`   | 最终查询结果 |
 | `error`    | 全局异常消息 |
 
-### 9. 启动前端
+### 10. 启动前端
 
 ```bash
 cd frontend
@@ -328,20 +361,33 @@ VITE_DEV_PROXY_TARGET=http://127.0.0.1:8001
 
 - 用户登录、角色权限和数据权限控制
 - 多租户隔离
-- SQL 安全审计和执行白名单
 - 查询缓存、限流和性能治理
 - 系统化评测集与自动化回归评测
 - 监控告警、链路追踪平台和灰度发布
-- 更复杂的多轮问数记忆、追问改写和会话管理
+- 跨进程的会话持久化：多轮记忆使用进程内 `InMemorySaver`，服务重启后历史丢失
+
+多轮问数已实现：前端每个会话持有 `thread_id`，后端用 LangGraph checkpointer 按 `thread_id` 延续对话历史；追问（如"那华东呢"）由 `rewrite_query` 节点结合最近几轮历史改写成独立问题后再进入检索与生成链路，首轮不产生额外开销。跨进程/跨实例的会话持久化可替换为 `AsyncPostgresSaver` 等实现。
 
 这些能力属于明确的后续演进方向。本项目刻意把范围收在「检索 → 推理 → SQL 生成与校验 → 流式返回」这条主链路上：把每一层的职责划分清楚、把链路真正跑通并可验证，为后续接入企业级能力留出清晰边界。
 
 ## ⚠️ 安全提示
 
-本项目会执行大模型生成的 SQL，仅适用于本地开发与演示环境：
+本项目会执行大模型生成的 SQL。链路已内置多层防护，但仍需正确的部署姿势配合：
 
-- `run_sql` 节点直接执行模型生成的语句，未内置 SQL 白名单与权限审计。
-- 数据库仅绑定本地端口，未开启认证与加密传输。
+- **SQL 只读白名单**：执行与校验前经 `app/core/sql_guard.py` 静态校验，仅放行单条 SELECT（含 UNION/CTE），拒绝写操作、多语句、注释、`INTO OUTFILE` 与危险函数（`sleep`/`benchmark` 等）。
+- **执行边界**：SQL 执行带超时（默认 15s）与最大返回行数（默认 500），配置见 `conf/app_config.yaml` 的 `sql` 段。
+- **修正闭环**：校验失败最多自动修正 2 次后进入兜底节点，以结构化错误收尾，不会无限重试。
+- **接口鉴权**：设置 `API_KEY` 环境变量后，`/api/query` 要求请求头 `X-API-Key`；前端在 `frontend/.env` 的 `VITE_API_KEY` 中配置同一值。留空表示关闭鉴权，仅限本地开发。
+- **纵深防御（已内置）**：后端连接 `dw` 库默认走只读账号（`DW_DB_USER`/`DW_DB_PASSWORD`，仅 `GRANT SELECT`），即使上游防线全部失守，数据库层也拒绝任何写操作；未配置时回退到通用账号 `DB_USER`。
+
+对商品知识管道标为 `review`（品类低置信）的记录，提供人工审核命令行：
+
+```bash
+uv run python -m app.scripts.review_products list                                # 待审清单
+uv run python -m app.scripts.review_products approve --id <前缀> --category 手机数码  # 放行并补索引
+uv run python -m app.scripts.review_products reject --id <前缀>                   # 排除
+```
+- 数据库默认绑定本地端口，公网部署需自行加 TLS 与网络访问控制。
 - 默认口令为公开的占位值，请勿用于任何可被外部访问的环境。
 
 <a id="license"></a>

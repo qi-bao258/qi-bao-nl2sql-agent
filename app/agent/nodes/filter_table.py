@@ -16,6 +16,10 @@ from app.agent.state import DataAgentState, TableInfoState
 from app.core.log import logger
 from app.prompt.prompt_loader import load_prompt
 
+# 主外键字段不参与裁剪：多表 Join 的连接路径依赖它们，
+# LLM 按“问题相关性”选择时通常不会想到 join 键，裁掉会直接断掉 join 路径
+_KEY_ROLES = ("primary_key", "foreign_key")
+
 
 async def filter_table(state: DataAgentState, runtime: Runtime[DataAgentContext]):
     """根据用户问题裁剪候选表结构上下文"""
@@ -47,6 +51,7 @@ async def filter_table(state: DataAgentState, runtime: Runtime[DataAgentContext]
             }
         )
         # 模型只负责选择，程序根据选择结果从原始 TableInfoState 中裁剪，避免模型重写复杂结构出错
+        # 主外键字段无条件保留，保证多表查询的 Join 路径不被裁断
         filtered_table_infos: list[TableInfoState] = []
         for table_info in table_infos:
             if table_info["name"] in result:
@@ -54,6 +59,7 @@ async def filter_table(state: DataAgentState, runtime: Runtime[DataAgentContext]
                     column_info
                     for column_info in table_info["columns"]
                     if column_info["name"] in result[table_info["name"]]
+                    or column_info.get("role") in _KEY_ROLES
                 ]
                 filtered_table_infos.append(table_info)
 
@@ -64,6 +70,8 @@ async def filter_table(state: DataAgentState, runtime: Runtime[DataAgentContext]
         return {"table_infos": filtered_table_infos}
 
     except Exception as e:
-        logger.error(f"{step} failed: {e}")
-        writer({"type": "progress", "step": step, "status": "error"})
-        raise
+        # 过滤是优化步骤而非必需步骤：LLM 输出格式抖动/解析失败时降级为不过滤，
+        # 保留全部候选表结构继续走生成，避免一次 JSON 解析失败拖垮整条链路
+        logger.warning(f"{step} failed（已降级为不过滤）: {e}")
+        writer({"type": "progress", "step": step, "status": "success"})
+        return {"table_infos": state["table_infos"]}

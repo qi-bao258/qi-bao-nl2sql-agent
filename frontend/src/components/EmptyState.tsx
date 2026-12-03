@@ -10,9 +10,21 @@ type EmptyStateProps = {
 };
 
 const highlights = [
-  { label: "混合检索", icon: Search },
-  { label: "SQL 闭环", icon: LineChart },
-  { label: "电商数仓", icon: ShoppingBag },
+  {
+    label: "多路召回",
+    icon: Search,
+    description: "向量语义 + 关键词混合检索，自动定位相关表与字段",
+  },
+  {
+    label: "SQL 闭环",
+    icon: LineChart,
+    description: "生成 → 白名单校验 → 执行，失败自动修正（最多 3 次）",
+  },
+  {
+    label: "商品知识库",
+    icon: ShoppingBag,
+    description: "合规采集的商品知识，辅助理解口语化提问",
+  },
 ];
 
 export function EmptyState({ examples, onUseExample }: EmptyStateProps) {
@@ -33,8 +45,9 @@ export function EmptyState({ examples, onUseExample }: EmptyStateProps) {
           const Icon = item.icon;
           return (
             <div key={item.label} className="border border-ink/10 bg-white/55 px-4 py-4">
-              <Icon className="mb-5 h-5 w-5 text-brass" aria-hidden="true" />
+              <Icon className="mb-3 h-5 w-5 text-brass" aria-hidden="true" />
               <div className="text-sm font-semibold text-ink">{item.label}</div>
+              <div className="mt-1.5 text-xs leading-5 text-ink/55">{item.description}</div>
             </div>
           );
         })}
@@ -51,6 +64,9 @@ export function EmptyState({ examples, onUseExample }: EmptyStateProps) {
             {example}
           </button>
         ))}
+      </div>
+      <div className="mt-3 text-center text-xs text-ink/40">
+        点击问题快速填入输入框，可修改后发送
       </div>
     </div>
   );

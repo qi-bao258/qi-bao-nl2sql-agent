@@ -1,0 +1,5 @@
+﻿mysql Up 7 seconds
+kibana Up 7 seconds
+qdrant Up 7 seconds
+elasticsearch Up 6 seconds
+embedding Up 6 seconds

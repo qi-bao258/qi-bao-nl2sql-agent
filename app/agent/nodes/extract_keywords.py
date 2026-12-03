@@ -12,6 +12,10 @@ from app.agent.context import DataAgentContext
 from app.agent.state import DataAgentState
 from app.core.log import logger
 
+# 关键词数量上限：下游每个关键词要做 1 次 embedding + 1 次向量检索，
+# 长问题不截断会线性放大召回阶段的延迟和 embedding 成本
+MAX_KEYWORDS = 8
+
 
 async def extract_keywords(state: DataAgentState, runtime: Runtime[DataAgentContext]):
     """抽取用户问题中的关键词，并通过流式输出反馈当前进度"""
@@ -39,12 +43,22 @@ async def extract_keywords(state: DataAgentState, runtime: Runtime[DataAgentCont
             "l",  # 常用固定短语，例如“销售总额”
         )
 
-        # extract_tags 会基于 TF-IDF 抽取关键词，并按 allowPOS 做词性过滤
-        keywords = jieba.analyse.extract_tags(query, allowPOS=allow_pos)
+        # extract_tags 会基于 TF-IDF 抽取关键词，并按 allowPOS 做词性过滤，
+        # 返回结果本身按 TF-IDF 权重从高到低排序
+        tfidf_keywords = jieba.analyse.extract_tags(query, allowPOS=allow_pos)
 
-        # 保留原始问题作为兜底检索入口，避免关键词切分不准时丢掉完整语义
-        # set 用来去重；顺序不参与后续判断，所以这里不依赖关键词顺序
-        keywords = list(set(keywords + [query]))
+        # 保留原始问题作为兜底检索入口，避免关键词切分不准时丢掉完整语义；
+        # 保序去重（完整问题权重最高放最前），并截断到上限，
+        # 防止下游召回阶段对每个关键词各做一次 embedding + 向量检索导致成本放大
+        keywords: list[str] = [query]
+        seen = {query}
+        for keyword in tfidf_keywords:
+            if keyword in seen:
+                continue
+            if len(keywords) >= MAX_KEYWORDS:
+                break
+            keywords.append(keyword)
+            seen.add(keyword)
 
         writer({"type": "progress", "step": step, "status": "success"})
         logger.info(f"抽取关键词成功: {keywords}")

@@ -59,6 +59,8 @@ async def filter_metric(state: DataAgentState, runtime: Runtime[DataAgentContext
         return {"metric_infos": filtered_metric_infos}
 
     except Exception as e:
-        logger.error(f"{step} failed: {e}")
-        writer({"type": "progress", "step": step, "status": "error"})
-        raise
+        # 过滤是优化步骤而非必需步骤：LLM 输出格式抖动/解析失败时降级为不过滤，
+        # 保留全部候选指标继续走生成，避免一次 JSON 解析失败拖垮整条链路
+        logger.warning(f"{step} failed（已降级为不过滤）: {e}")
+        writer({"type": "progress", "step": step, "status": "success"})
+        return {"metric_infos": state["metric_infos"]}

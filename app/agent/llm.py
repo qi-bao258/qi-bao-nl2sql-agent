@@ -17,6 +17,10 @@ llm = init_chat_model(
     api_key=app_config.llm.api_key,
     # 字段扩展、SQL 生成更看重稳定性，所以这里关闭随机发散
     temperature=0,
+    # 单次请求超时秒数，防止下游模型服务无响应挂住整条链路
+    timeout=app_config.llm.timeout,
+    # 网络/限流错误自动重试次数，SDK 内部带指数退避
+    max_retries=app_config.llm.max_retries,
 )
 
 if __name__ == "__main__":

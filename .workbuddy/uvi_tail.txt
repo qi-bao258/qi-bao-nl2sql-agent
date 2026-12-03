@@ -1,0 +1,42 @@
+﻿\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1423, in _agenerate_with_cache
+    result = await self._agenerate(
+                   鈹?   鈹?<function BaseChatOpenAI._agenerate at 0x0000021D7E34CA90>
+                   鈹?ChatOpenAI(output_version=None, client=<openai.resources.chat.completions.completions.Completions object at 0x0000021D7E9AD01...
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1754, in _agenerate
+    _handle_openai_api_error(e)
+    鈹?<function _handle_openai_api_error at 0x0000021D7E3CE980>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1747, in _agenerate
+    raw_response = await self.async_client.with_raw_response.create(
+                         鈹?   鈹?           鈹?                鈹?<function AsyncCompletions.create at 0x0000021D02F3CCA0>
+                         鈹?   鈹?           鈹?<openai.resources.chat.completions.completions.AsyncCompletionsWithRawResponse object at 0x0000021D02F4ACF0>
+                         鈹?   鈹?<openai.resources.chat.completions.completions.AsyncCompletions object at 0x0000021D7E9ADA90>
+                         鈹?ChatOpenAI(output_version=None, client=<openai.resources.chat.completions.completions.Completions object at 0x0000021D7E9AD01...
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\openai\_legacy_response.py", line 384, in wrapped
+    return cast(LegacyAPIResponse[R], await func(*args, **kwargs))
+           鈹?   鈹?                鈹?        鈹?    鈹?      鈹?{'model': 'zai-org/GLM-5.3', 'stream': False, 'temperature': 0.0, 'messages': [{'content': '瑙掕壊锛歕n浣犳槸涓€鍚嶆暟鎹〃瀛楁鎺ㄦ柇涓撳锛屼笓娉ㄤ簬 Schema锛堝瓧娈佃...
+           鈹?   鈹?                鈹?        鈹?    鈹?()
+           鈹?   鈹?                鈹?        鈹?<bound method AsyncCompletions.create of <openai.resources.chat.completions.completions.AsyncCompletions object at 0x0000021D...
+           鈹?   鈹?                鈹?~R
+           鈹?   鈹?<class 'openai._legacy_response.LegacyAPIResponse'>
+           鈹?<function cast at 0x0000021D51E30D50>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 2714, in create
+    return await self._post(
+                 鈹?   鈹?<bound method AsyncAPIClient.post of <openai.AsyncOpenAI object at 0x0000021D7E9AD7F0>>
+                 鈹?<openai.resources.chat.completions.completions.AsyncCompletions object at 0x0000021D7E9ADA90>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\openai\_base_client.py", line 1913, in post
+    return await self.request(cast_to, opts, stream=stream, stream_cls=stream_cls)
+                 鈹?   鈹?      鈹?       鈹?           鈹?                 鈹?openai.AsyncStream[openai.types.chat.chat_completion_chunk.ChatCompletionChunk]
+                 鈹?   鈹?      鈹?       鈹?           鈹?False
+                 鈹?   鈹?      鈹?       鈹?FinalRequestOptions(method='post', url='/chat/completions', params={}, headers={'X-Stainless-Raw-Response': 'true'}, max_retr...
+                 鈹?   鈹?      鈹?<class 'openai.types.chat.chat_completion.ChatCompletion'>
+                 鈹?   鈹?<function AsyncAPIClient.request at 0x0000021D7E1331C0>
+                 鈹?<openai.AsyncOpenAI object at 0x0000021D7E9AD7F0>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\openai\_base_client.py", line 1648, in request
+    raise APITimeoutError(request=request) from err
+          鈹?                      鈹?<Request('POST', 'https://api.siliconflow.cn/v1/chat/completions')>
+          鈹?<class 'openai.APITimeoutError'>
+
+[31m[1mopenai.APITimeoutError[0m:[1m Request timed out.[0m
+During task with name 'recall_column' and id 'aaa86775-284e-0ad2-9515-211392d39b68'
+[32m2026-11-29 02:08:32.822[0m | [1mINFO    [0m | [35mrequest_id - cae02b98-c252-42a4-b7a8-0ea908b13850[0m | [36mapp.services.query_service[0m:[36mquery[0m:[36m108[0m - [1m闂暟閾捐矾缁撴潫锛歵hread_id=local-run-verify-1 鎬昏€楁椂 181647ms[0m
+

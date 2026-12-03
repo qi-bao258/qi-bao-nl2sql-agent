@@ -8,7 +8,7 @@ Repository 自身只关心“如何写入”，而“哪些写操作要放在同
 问数链路运行时也会从这里读取元数据，用来把召回到的 id 补齐成完整实体
 """
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.entities.column_info import ColumnInfo
@@ -16,6 +16,8 @@ from app.entities.column_metric import ColumnMetric
 from app.entities.metric_info import MetricInfo
 from app.entities.table_info import TableInfo
 from app.models.column_info import ColumnInfoMySQL
+from app.models.column_metric import ColumnMetricMySQL
+from app.models.metric_info import MetricInfoMySQL
 from app.models.table_info import TableInfoMySQL
 from app.repositories.mysql.meta.mappers.column_info_mapper import ColumnInfoMapper
 from app.repositories.mysql.meta.mappers.column_metric_mapper import ColumnMetricMapper
@@ -28,6 +30,23 @@ class MetaMySQLRepository:
 
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    async def clear_all(self):
+        """清空全部元数据表，供知识库全量重建使用
+
+        元数据是 DW 的派生物，真相源在数仓，重建语义就是"清空后重写"，
+        这样重复构建天然幂等（对应验收标准"重跑记录数不变"）。
+        """
+
+        for model in (
+            ColumnMetricMySQL,
+            ColumnInfoMySQL,
+            MetricInfoMySQL,
+            TableInfoMySQL,
+        ):
+            await self.session.execute(delete(model))
+        # 独立事务立即提交，避免与 service 后续的 begin() 撞车
+        await self.session.commit()
 
     def save_table_infos(self, table_infos: list[TableInfo]):
         """批量保存表元数据。输入仍然是业务实体，而不是 ORM 模型"""
@@ -67,6 +86,33 @@ class MetaMySQLRepository:
         else:
             return None
 
+    async def get_column_infos_by_ids(self, ids: list[str]) -> dict[str, ColumnInfo]:
+        """按 id 批量查询字段元数据，替代循环逐条回查（消除 N+1 次独立 SQL）
+
+        返回以字段 id 为 key 的字典；查不到的 id 不在字典中，
+        调用方按"缺失即失效"的语义处理，与 get_column_info_by_id 返回 None 一致。
+        """
+
+        if not ids:
+            return {}
+        stmt = select(ColumnInfoMySQL).where(ColumnInfoMySQL.id.in_(ids))
+        result = await self.session.scalars(stmt)
+        # JSON 列（examples/alias）只有带上 ORM 列类型信息才会被反序列化成 list
+        return {
+            model.id: ColumnInfoMapper.to_entity(model) for model in result.all()
+        }
+
+    async def get_table_infos_by_ids(self, ids: list[str]) -> dict[str, TableInfo]:
+        """按 id 批量查询表元数据，供合并阶段一次性取回全部候选表"""
+
+        if not ids:
+            return {}
+        stmt = select(TableInfoMySQL).where(TableInfoMySQL.id.in_(ids))
+        result = await self.session.scalars(stmt)
+        return {
+            model.id: TableInfoMapper.to_entity(model) for model in result.all()
+        }
+
     async def get_table_info_by_id(self, id: str) -> TableInfo | None:
         """按表 id 查询表元数据，最终组装成提示词里的表结构信息"""
 
@@ -89,3 +135,28 @@ class MetaMySQLRepository:
         )
         result = await self.session.scalars(stmt)
         return [ColumnInfoMapper.to_entity(model) for model in result.all()]
+
+    async def get_key_columns_by_table_ids(
+        self, table_ids: list[str]
+    ) -> dict[str, list[ColumnInfo]]:
+        """批量查询多张表的主外键字段，一次 IN 查询替代逐表循环
+
+        注意：AsyncSession 不允许同一 session 并发执行查询，因此多表场景
+        不能用 gather 并发调用 get_key_columns_by_table_id，必须合并为单条 SQL。
+        返回以 table_id 为 key 的字典；没有主外键的表对应空列表。
+        """
+
+        if not table_ids:
+            return {}
+        stmt = select(ColumnInfoMySQL).where(
+            ColumnInfoMySQL.table_id.in_(table_ids),
+            ColumnInfoMySQL.role.in_(("primary_key", "foreign_key")),
+        )
+        result = await self.session.scalars(stmt)
+        grouped: dict[str, list[ColumnInfo]] = {
+            table_id: [] for table_id in table_ids
+        }
+        for model in result.all():
+            entity = ColumnInfoMapper.to_entity(model)
+            grouped[entity.table_id].append(entity)
+        return grouped

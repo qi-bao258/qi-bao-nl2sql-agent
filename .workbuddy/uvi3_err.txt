@@ -1,0 +1,51 @@
+﻿le("([a-zA-Z0-9]+(?:\.\d+)?%?)")
+D:\shopkeeper-agent\.venv\Lib\site-packages\jieba\posseg\__init__.py:16: SyntaxWarning: "\." is an invalid escape seque
+nce. Such sequences will not work in the future. Did you mean "\\."? A raw string is also an option.
+  re_skip_detail = re.compile("([\.0-9]+|[a-zA-Z0-9]+)")
+D:\shopkeeper-agent\.venv\Lib\site-packages\jieba\posseg\__init__.py:17: SyntaxWarning: "\." is an invalid escape seque
+nce. Such sequences will not work in the future. Did you mean "\\."? A raw string is also an option.
+  re_han_internal = re.compile("([\u4E00-\u9FD5a-zA-Z0-9+#&\._]+)")
+D:\shopkeeper-agent\.venv\Lib\site-packages\jieba\posseg\__init__.py:18: SyntaxWarning: "\s" is an invalid escape seque
+nce. Such sequences will not work in the future. Did you mean "\\s"? A raw string is also an option.
+  re_skip_internal = re.compile("(\r\n|\s)")
+D:\shopkeeper-agent\.venv\Lib\site-packages\jieba\posseg\__init__.py:21: SyntaxWarning: "\." is an invalid escape seque
+nce. Such sequences will not work in the future. Did you mean "\\."? A raw string is also an option.
+  re_num = re.compile("[\.0-9]+")
+INFO:     Started server process [173080]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:60541 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60562 - "POST /api/query HTTP/1.1" 200 OK
+[32m2026-11-29 02:10:12.675[0m | [1mINFO    [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.rewrite_query[0m:[36mrewrite_query[0m:[36m35[0m - [1m棣栬疆瀵硅瘽锛岃烦杩囬棶棰樻敼鍐?[0m
+Building prefix dict from the default dictionary ...
+Loading model from cache C:\Users\28429\AppData\Local\Temp\jieba.cache
+Loading model cost 0.573 seconds.
+Prefix dict has been built successfully.
+[32m2026-11-29 02:10:13.251[0m | [1mINFO    [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.extract_keywords[0m:[36mextract_keywords[0m:[36m50[0m - [1m鎶藉彇鍏抽敭璇嶆垚鍔? ['绗竴瀛ｅ害', '鎺掑簭', '澶у尯', '缁熻', '缁熻 2025 骞寸涓€瀛ｅ害鍚勫ぇ鍖虹殑 GMV锛屽苟鎸?GMV 浠庨珮鍒颁綆鎺掑簭', 'GMV'][0m
+[32m2026-11-29 02:10:13.725[0m | [1mINFO    [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.recall_product[0m:[36mrecall_product[0m:[36m51[0m - [1m鍙洖鍟嗗搧鐭ヨ瘑锛歔'娴峰皵鐢电儹姘村櫒 60L 鍙橀閫熺儹'][0m
+[32m2026-11-29 02:10:22.827[0m | [1mINFO    [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.recall_metric[0m:[36mrecall_metric[0m:[36m65[0m - [1m妫€绱㈠埌鎸囨爣淇℃伅锛歔'GMV', 'AOV'][0m
+[32m2026-11-29 02:10:29.439[0m | [1mINFO    [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.recall_value[0m:[36mrecall_value[0m:[36m63[0m - [1m妫€绱㈠埌瀛楁鍙栧€硷細[][0m
+[32m2026-11-29 02:13:14.908[0m | [31m[1mERROR   [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.agent.nodes.recall_column[0m:[36mrecall_column[0m:[36m69[0m - [31m[1m鍙洖瀛楁淇℃伅 failed: Request timed out.[0m
+[32m2026-11-29 02:13:14.910[0m | [31m[1mERROR   [0m | [35mrequest_id - 4f184cb5-6429-4250-865a-97a7a221c2a2[0m | [36mapp.services.query_service[0m:[36mquery[0m:[36m96[0m - [31m[1m闂暟閾捐矾寮傚父缁堟锛歊equest timed out.[0m
+[33m[1mTraceback (most recent call last):[0m
+
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpx\_transports\default.py", line 101, in map_httpcore_exceptions
+    yield
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpx\_transports\default.py", line 394, in handle_async_request
+    resp = await self._pool.handle_async_request(req)
+                 鈹?   鈹?    鈹?                   鈹?<Request [b'POST']>
+                 鈹?   鈹?    鈹?<function AsyncConnectionPool.handle_async_request at 0x00000248B0A14CA0>
+                 鈹?   鈹?<AsyncConnectionPool [Requests: 0 active, 0 queued | Connections: 0 active, 0 idle]>
+                 鈹?<httpx.AsyncHTTPTransport object at 0x00000248DA618D70>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection_pool.py", line 256, in handle_async_request
+    raise exc from None
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection_pool.py", line 236, in handle_async_request
+    response = await connection.handle_async_request(
+                     鈹?         鈹?<function AsyncHTTPConnection.handle_async_request at 0x00000248B0A2B110>
+                     鈹?<AsyncHTTPConnection ['https://api.siliconflow.cn:443', HTTP/1.1, CLOSED, Request Count: 1]>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection.py", line 103, in handle_async_request
+    return await self._connection.handle_async_request(request)
+                 鈹?   鈹?          鈹?                   鈹?<Request [b'POST']>
+                 鈹?   鈹?          鈹?<function AsyncHTTP11Connection.handle_async_request at 0x00000248B0A28A90>
+               

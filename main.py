@@ -6,19 +6,58 @@ FastAPI 应用入口
 具体的接口处理函数。
 """
 
+import asyncio
+import sys
 import uuid
 
-from fastapi import FastAPI, Request
+# Windows 默认 ProactorEventLoop 与 psycopg 异步模式不兼容（checkpoint 持久化依赖），
+# 必须在创建任何连接前切到 SelectorEventLoop；非 Windows 平台不受影响
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-from app.api.lifespan import lifespan
-from app.api.routers.query_router import query_router
-from app.core.context import request_id_ctx_var
+
+def selector_loop_factory(use_subprocess: bool = False) -> asyncio.SelectorEventLoop:
+    """uvicorn --loop 自定义工厂：强制 SelectorEventLoop
+
+    uvicorn 在 Windows 上硬编码使用 ProactorEventLoop，且先建 loop 再导入应用，
+    模块内设置 policy 为时已晚；通过 --loop main:selector_loop_factory 注入本工厂。
+    """
+
+    return asyncio.SelectorEventLoop()
+
+from fastapi import FastAPI, Request  # noqa: E402  # 必须在 loop 策略设置之后导入
+
+from app.api.lifespan import lifespan  # noqa: E402
+from app.api.routers.auth_router import auth_router  # noqa: E402
+from app.api.routers.collect_router import collect_router  # noqa: E402
+from app.api.routers.import_router import import_router  # noqa: E402
+from app.api.routers.product_router import product_router  # noqa: E402
+from app.api.routers.query_router import query_router  # noqa: E402
+from app.core.context import request_id_ctx_var  # noqa: E402
 
 # lifespan 交给 FastAPI 管理，用于在服务启动和关闭时统一初始化与释放外部客户端
 app = FastAPI(lifespan=lifespan)
 
 # 把查询路由注册进应用；没有挂载时，/docs 和真实 HTTP 请求都访问不到该接口
 app.include_router(query_router)
+
+# 登录与令牌路由（无需携带令牌即可访问 login，其余接口由各 router 自行挂门禁）
+app.include_router(auth_router)
+
+# 知识库更新路由：触发采集入库后台作业与状态轮询
+app.include_router(collect_router)
+
+# 商品数据只读路由：前端「查看当前数据」弹窗使用
+app.include_router(product_router)
+
+# 数据导入路由：业务导出文件 -> 电商数仓（仅 admin，严格全有或全无）
+app.include_router(import_router)
+
+
+@app.get("/healthz")
+async def healthz():
+    """无鉴权健康探针：容器 healthcheck 与负载均衡探活使用，不暴露任何业务信息"""
+    return {"status": "ok"}
 
 
 @app.middleware("http")

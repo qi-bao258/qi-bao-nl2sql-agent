@@ -1,0 +1,5 @@
+﻿mysql|Up 26 seconds|0.0.0.0:13306->3306/tcp, [::]:13306->3306/tcp
+kibana|Up 21 seconds|0.0.0.0:5601->5601/tcp, [::]:5601->5601/tcp
+qdrant|Up 25 seconds|0.0.0.0:6333-6334->6333-6334/tcp, [::]:6333-6334->6333-6334/tcp
+elasticsearch|Up 23 seconds|0.0.0.0:9200->9200/tcp, [::]:9200->9200/tcp
+embedding|Up 21 seconds|0.0.0.0:8081->80/tcp, [::]:8081->80/tcp

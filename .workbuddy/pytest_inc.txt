@@ -1,0 +1,87 @@
+﻿..F...F......................................                            [100%]
+================================== FAILURES ===================================
+_______________ test_second_run_skips_llm_and_reuses_alignment ________________
+
+tmp_path = WindowsPath('C:/Users/28429/AppData/Local/Temp/pytest-of-28429/pytest-19/test_second_run_skips_llm_and_0')
+
+    def test_second_run_skips_llm_and_reuses_alignment(tmp_path):
+        """鍚屾暟鎹袱杞細棣栬疆璧?LLM 瀵归綈锛岀浜岃疆鍐呭鏈彉闆?LLM 璋冪敤"""
+    
+        records = [
+            make_record("p1", "Anker 鍏呯數瀹?, "鎵嬫満鏁扮爜"),
+            make_record("p2", "娴嬭瘯鏅鸿兘鎵嬭〃", "鏅鸿兘璁惧"),
+        ]
+        sample = write_sample(tmp_path, records)
+        meta = FakeMetaRepository()
+        aligner = SpyAligner()
+        service, *_ = make_service(meta, aligner)
+    
+        first = asyncio.run(service.run(sample))
+        assert first["active"] == 2
+        assert len(aligner.calls) == 1  # 浠?鏅鸿兘璁惧 闇€瑕?LLM
+    
+        second = asyncio.run(service.run(sample))
+>       assert aligner.calls == 1  # 绗簩杞浂 LLM 璋冪敤
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert ['鏅鸿兘璁惧'] == 1
+E        +  where ['鏅鸿兘璁惧'] = <test_incremental_update.SpyAligner object at 0x0000017AF70656A0>.calls
+
+tests\test_incremental_update.py:216: AssertionError
+---------------------------- Captured stdout call -----------------------------
+2026-11-29 03:14:05.432 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:126 - 鍔犺浇鍘熷鍟嗗搧璁板綍 2 鏉?
+2026-11-29 03:14:05.433 | INFO     | request_id - 1 | app.services.product_pipeline_service:_align_categories:397 - 鍝佺被缁?LLM 瀵归綈: 娴嬭瘯鏅鸿兘鎵嬭〃 鏅鸿兘璁惧 -> 鎵嬫満鏁扮爜 (缃俊搴?0.95)
+2026-11-29 03:14:05.434 | INFO     | request_id - 1 | app.services.product_pipeline_service:_backfill_product_name_values:526 - 鍥炴祦鍟嗗搧鍚?2 鏉″埌 dim_product.product_name
+2026-11-29 03:14:05.434 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:179 - 鍟嗗搧鐭ヨ瘑绠￠亾瀹屾垚锛歿'total': 2, 'merged': 0, 'near_merged': 0, 'active': 2, 'excluded': 0, 'pending': 0, 'unchanged': 0, 'deactivated': [], 'review': [], 'llm_mapped': [{'name': '娴嬭瘯鏅鸿兘鎵嬭〃', 'from': '鏅鸿兘璁惧', 'to': '鎵嬫満鏁扮爜', 'confidence': 0.95}], 'categories': ['瀹剁敤鐢靛櫒', '鎵嬫満鏁扮爜'], 'excluded_names': []}
+2026-11-29 03:14:05.436 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:126 - 鍔犺浇鍘熷鍟嗗搧璁板綍 2 鏉?
+2026-11-29 03:14:05.436 | INFO     | request_id - 1 | app.services.product_pipeline_service:_align_categories:355 - 鍐呭鏈彉鍖栵紝澶嶇敤瀵归綈缁撴灉: 娴嬭瘯鏅鸿兘鎵嬭〃 -> 鎵嬫満鏁扮爜
+2026-11-29 03:14:05.436 | INFO     | request_id - 1 | app.services.product_pipeline_service:_backfill_product_name_values:526 - 鍥炴祦鍟嗗搧鍚?2 鏉″埌 dim_product.product_name
+2026-11-29 03:14:05.436 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:179 - 鍟嗗搧鐭ヨ瘑绠￠亾瀹屾垚锛歿'total': 2, 'merged': 0, 'near_merged': 0, 'active': 2, 'excluded': 0, 'pending': 0, 'unchanged': 2, 'deactivated': [], 'review': [], 'llm_mapped': [{'name': '娴嬭瘯鏅鸿兘鎵嬭〃', 'from': '鏅鸿兘璁惧', 'to': '鎵嬫満鏁扮爜', 'confidence': 1.0}], 'categories': ['瀹剁敤鐢靛櫒', '鎵嬫満鏁扮爜'], 'excluded_names': []}
+_____________________ test_empty_crawl_skips_deactivation _____________________
+
+tmp_path = WindowsPath('C:/Users/28429/AppData/Local/Temp/pytest-of-28429/pytest-19/test_empty_crawl_skips_deactiv0')
+
+    def test_empty_crawl_skips_deactivation(tmp_path):
+        """鎶撳彇 0 鏉℃椂璺宠繃涓嬫灦鏍囪锛岄槻姝㈤噰闆嗘晠闅滆娓呯┖鏁翠釜鐭ヨ瘑搴?""
+    
+        sample = write_sample(
+            tmp_path,
+            [make_record("p1", "Anker 鍏呯數瀹?, "鍏呯數閰嶄欢")],
+        )
+        meta = FakeMetaRepository()
+        aligner = SpyAligner()
+        service, qdrant, es, value_es = make_service(meta, aligner)
+        asyncio.run(service.run(sample))
+    
+        empty = write_sample(tmp_path, [])
+        report = asyncio.run(service.run(empty))
+        assert report["deactivated"] == []
+        assert qdrant.deleted == [] and es.deleted == [] and value_es.deleted == []
+        # 鏃㈡湁 active 璁板綍淇濇寔涓嶅姩
+        p1 = next(e for e in meta.entities.values() if e.source_url.endswith("p1"))
+>       assert p1.status == "active"
+E       AssertionError: assert 'review' == 'active'
+E         
+E         - active
+E         + review
+
+tests\test_incremental_update.py:311: AssertionError
+---------------------------- Captured stdout call -----------------------------
+2026-11-29 03:14:05.712 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:126 - 鍔犺浇鍘熷鍟嗗搧璁板綍 1 鏉?
+2026-11-29 03:14:05.713 | WARNING  | request_id - 1 | app.services.product_pipeline_service:_align_categories:409 - 鍝佺被瀵归綈浣庣疆淇★紝杞汉宸ュ鏍? Anker 鍏呯數瀹?category=鍏呯數閰嶄欢 缃俊搴?0.3 鍘熷洜=鏋氫妇涓棤瀵瑰簲鍝佺被
+2026-11-29 03:14:05.713 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:179 - 鍟嗗搧鐭ヨ瘑绠￠亾瀹屾垚锛歿'total': 1, 'merged': 0, 'near_merged': 0, 'active': 0, 'excluded': 0, 'pending': 0, 'unchanged': 0, 'deactivated': [], 'review': ['Anker 鍏呯數瀹?], 'llm_mapped': [], 'categories': ['瀹剁敤鐢靛櫒', '鎵嬫満鏁扮爜'], 'excluded_names': []}
+2026-11-29 03:14:05.723 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:126 - 鍔犺浇鍘熷鍟嗗搧璁板綍 0 鏉?
+2026-11-29 03:14:05.723 | WARNING  | request_id - 1 | app.services.product_pipeline_service:_deactivate_stale:229 - 鏈鎶撳彇娌℃湁浠讳綍璁板綍锛岃烦杩囦笅鏋舵爣璁颁互闃茶娓呯┖
+2026-11-29 03:14:05.723 | INFO     | request_id - 1 | app.services.product_pipeline_service:run:179 - 鍟嗗搧鐭ヨ瘑绠￠亾瀹屾垚锛歿'total': 0, 'merged': 0, 'near_merged': 0, 'active': 0, 'excluded': 0, 'pending': 0, 'unchanged': 0, 'deactivated': [], 'review': [], 'llm_mapped': [], 'categories': ['瀹剁敤鐢靛櫒', '鎵嬫満鏁扮爜'], 'excluded_names': []}
+============================== warnings summary ===============================
+.venv\Lib\site-packages\anyio\pytest_plugin.py:14
+  D:\shopkeeper-agent\.venv\Lib\site-packages\anyio\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_incremental_update.py::test_second_run_skips_llm_and_reuses_alignment
+FAILED tests/test_incremental_update.py::test_empty_crawl_skips_deactivation
+2 failed, 43 passed, 1 warning in 16.21s

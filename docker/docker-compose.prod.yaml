@@ -1,0 +1,96 @@
+# 生产部署叠加配置：与基础 docker-compose.yaml 一起使用
+#
+#   cd docker
+#   docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d
+#
+# 变化点：
+# 1. 新增 backend（多 worker uvicorn）与 caddy（TLS + 静态托管 + 反代）两个服务
+# 2. 数据库/中间件端口只绑 127.0.0.1，不再对局域网暴露
+# 3. 全部服务 restart: always（生产语义）
+#
+# 前置条件：
+# - frontend/dist 已由 `corepack pnpm build` 构建产出
+# - .env 已配置 APP_ENV=prod、JWT_SECRET、CHECKPOINT_DB_URL 等（见交付说明）
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: backend
+    restart: always
+    environment:
+      # 容器内互相访问用服务名；覆盖宿主机开发用的 localhost
+      APP_ENV: ${APP_ENV:-prod}
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      QDRANT_HOST: qdrant
+      ES_HOST: elasticsearch
+      EMBEDDING_HOST: embedding
+      CHECKPOINT_DB_URL: postgresql://langgraph:${CHECKPOINT_DB_PASSWORD:-langgraph_ckpt}@postgres:5432/langgraph
+    env_file:
+      - ../.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_started
+      qdrant:
+        condition: service_started
+      elasticsearch:
+        condition: service_started
+      embedding:
+        condition: service_started
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 生产填真实域名（自动 Let's Encrypt）；内网/本机填 localhost（自动自签证书）
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ../frontend/dist:/srv:ro
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+  # —— 生产安全加固：中间件端口全部收敛到 127.0.0.1 ——
+
+  mysql:
+    ports: !override
+      - "127.0.0.1:13306:3306"
+
+  postgres:
+    ports: !override
+      - "127.0.0.1:15432:5432"
+
+  elasticsearch:
+    ports: !override
+      - "127.0.0.1:9200:9200"
+
+  qdrant:
+    ports: !override
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+
+  embedding:
+    ports: !override
+      - "127.0.0.1:8081:80"
+
+volumes:
+  caddy_data:
+  caddy_config:

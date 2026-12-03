@@ -71,7 +71,10 @@ async def correct_sql(state: DataAgentState, runtime: Runtime[DataAgentContext])
 
         logger.info(f"校正后的SQL：{result}")
         writer({"type": "progress", "step": step, "status": "success"})
-        return {"sql": result}
+        # 修正结果不直接执行，先回 validate_sql 重新校验，形成有限次修正循环
+        # correct_count 由条件边读取，达到上限后路由进 handle_failure 兜底
+        correct_count = state.get("correct_count", 0) + 1
+        return {"sql": result, "correct_count": correct_count}
     except Exception as e:
         logger.error(f"{step} failed: {e}")
         writer({"type": "progress", "step": step, "status": "error"})

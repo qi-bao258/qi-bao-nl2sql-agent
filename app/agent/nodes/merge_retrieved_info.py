@@ -4,6 +4,11 @@
 负责把字段 字段取值和指标三路召回结果聚合成统一上下文
 这一层会补齐指标依赖字段 字段真实取值 主外键字段和表信息
 后续过滤节点不再关心信息来自哪个检索分支，只处理合并后的表上下文和指标上下文
+
+生产化改造：
+- 元数据回查批量化：指标依赖字段、取值所属字段合并成一次 IN 查询，
+  表信息与主外键同样批量取回，替代循环逐条回查的 N+1 次独立 SQL
+- 注意 AsyncSession 不允许并发查询，所有多表场景都合并为单条 SQL
 """
 
 from langgraph.runtime import Runtime
@@ -18,7 +23,6 @@ from app.agent.state import (
 from app.core.log import logger
 from app.entities.column_info import ColumnInfo
 from app.entities.metric_info import MetricInfo
-from app.entities.table_info import TableInfo
 from app.entities.value_info import ValueInfo
 
 
@@ -50,34 +54,59 @@ async def merge_retrieved_info(
             for retrieved_column_info in retrieved_column_infos
         }
 
-        # 2. 补齐指标依赖字段
-        # 指标告诉模型“怎么算”，但生成 SQL 还需要知道指标依赖哪些真实字段。
-        # 如果相关字段没有被字段召回命中，就从 Meta MySQL 里按 id 查出来补进上下文。
+        # 2. 收集缺失字段 id 并批量回查（一次 IN 查询替代循环逐条 get）
+        # 指标告诉模型“怎么算”，但生成 SQL 还需要知道指标依赖哪些真实字段；
+        # 字段取值召回命中的 column_id 也可能不在上下文里，同样需要补齐。
+        missing_column_ids: set[str] = set()
         for retrieved_metric_info in retrieved_metric_infos:
             for relevant_column in retrieved_metric_info.relevant_columns:
                 if relevant_column not in retrieved_column_infos_map:
-                    column_info: ColumnInfo = (
-                        await meta_mysql_repository.get_column_info_by_id(
-                            relevant_column
-                        )
-                    )
-                    retrieved_column_infos_map[relevant_column] = column_info
+                    missing_column_ids.add(relevant_column)
+        for retrieved_value_info in retrieved_value_infos:
+            if retrieved_value_info.column_id not in retrieved_column_infos_map:
+                missing_column_ids.add(retrieved_value_info.column_id)
 
-        # 3. 把字段取值合并回字段 examples
+        batch_columns: dict[str, ColumnInfo] = (
+            await meta_mysql_repository.get_column_infos_by_ids(
+                list(missing_column_ids)
+            )
+            if missing_column_ids
+            else {}
+        )
+
+        # 3. 补齐指标依赖字段（保留原语义：缺失 id 跳过并留痕，不让 None 进上下文）
+        for retrieved_metric_info in retrieved_metric_infos:
+            for relevant_column in retrieved_metric_info.relevant_columns:
+                if relevant_column in retrieved_column_infos_map:
+                    continue
+                column_info = batch_columns.get(relevant_column)
+                if column_info is None:
+                    # 元数据与向量索引不同步（元数据重建后旧 id 漂移）：跳过该字段
+                    logger.warning(
+                        f"指标依赖字段在元数据中不存在，已跳过: {relevant_column}"
+                    )
+                    continue
+                retrieved_column_infos_map[relevant_column] = column_info
+
+        # 4. 把字段取值合并回字段 examples
         # 字段取值召回命中的是 column_id + value，例如 dim_region.region_name.华北。
         # 把真实 value 放进字段 examples，可以帮助模型写出更接近真实数据的 where 条件。
         for retrieved_value_info in retrieved_value_infos:
             value = retrieved_value_info.value
             column_id = retrieved_value_info.column_id
             if column_id not in retrieved_column_infos_map:
-                column_info: ColumnInfo = (
-                    await meta_mysql_repository.get_column_info_by_id(column_id)
-                )
+                column_info = batch_columns.get(column_id)
+                if column_info is None:
+                    # 字段取值召回命中的旧 id 已不在元数据里，跳过该取值
+                    logger.warning(
+                        f"字段取值所属字段在元数据中不存在，已跳过: {column_id}"
+                    )
+                    continue
                 retrieved_column_infos_map[column_id] = column_info
             if value not in retrieved_column_infos_map[column_id].examples:
                 retrieved_column_infos_map[column_id].examples.append(value)
 
-        # 4. 按表组织字段上下文
+        # 5. 按表组织字段上下文
         # SQL 生成提示词通常按“表 -> 字段列表”的方式描述结构，
         # 所以这里先把分散的字段按 table_id 归到各自所属表下面。
         table_to_columns_map: dict[str, list[ColumnInfo]] = {}
@@ -87,28 +116,33 @@ async def merge_retrieved_info(
                 table_to_columns_map[table_id] = []
             table_to_columns_map[table_id].append(column_info)
 
-        # 5. 补齐主外键字段
+        # 6. 补齐主外键字段（多表合并为一次 IN 查询）
         # 主外键通常不会出现在用户问题里，单靠向量召回容易漏掉；
         # 但多表查询的 Join 路径必须依赖它们，所以每张候选表都要兜底补齐。
-        for table_id in table_to_columns_map.keys():
-            key_columns: list[
-                ColumnInfo
-            ] = await meta_mysql_repository.get_key_columns_by_table_id(table_id)
+        # 注意：同一 AsyncSession 不允许并发查询，多表必须合并成单条 SQL 而非 gather
+        table_ids = list(table_to_columns_map.keys())
+        key_columns_by_table = await meta_mysql_repository.get_key_columns_by_table_ids(
+            table_ids
+        )
+        for table_id in table_ids:
             column_ids = [
                 column_info.id for column_info in table_to_columns_map[table_id]
             ]
-            for key_column in key_columns:
+            for key_column in key_columns_by_table.get(table_id, []):
                 if key_column.id not in column_ids:
                     table_to_columns_map[table_id].append(key_column)
 
-        # 6. 生成表结构上下文
+        # 7. 生成表结构上下文（表信息批量取回，一次 IN 查询）
         # 数据库实体里可能包含入库和索引用字段，传给模型前只保留必要信息，
         # 让后续过滤和 SQL 生成节点面对的是更稳定的 TableInfoState 结构。
+        batch_tables = await meta_mysql_repository.get_table_infos_by_ids(table_ids)
         table_infos: list[TableInfoState] = []
         for table_id, column_infos in table_to_columns_map.items():
-            table_info: TableInfo = await meta_mysql_repository.get_table_info_by_id(
-                table_id
-            )
+            table_info = batch_tables.get(table_id)
+            if table_info is None:
+                # 字段所属表已被删除/重建换 id：跳过该表，保留其余候选
+                logger.warning(f"字段所属表在元数据中不存在，已跳过: {table_id}")
+                continue
             columns = [
                 ColumnInfoState(
                     name=column_info.name,
@@ -128,7 +162,7 @@ async def merge_retrieved_info(
             )
             table_infos.append(table_info_state)
 
-        # 7. 生成指标上下文
+        # 8. 生成指标上下文
         # 指标上下文保留名称 描述 别名和依赖字段，足够让模型理解业务口径。
         metric_infos: list[MetricInfoState] = [
             MetricInfoState(

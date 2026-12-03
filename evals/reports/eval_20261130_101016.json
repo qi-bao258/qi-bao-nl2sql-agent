@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-11-30T10:10:16.797352",
+  "total": 2,
+  "passed": 2,
+  "failed": 0,
+  "errored": 0,
+  "pass_rate": 100.0,
+  "sql_match": 0,
+  "ordered_match": 0,
+  "order_sensitive_total": 0,
+  "results": [
+    {
+      "id": "time_202503_orders",
+      "question": "2025年3月一共有多少笔订单",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(order_id) AS 订单笔数 FROM fact_order WHERE date_id BETWEEN 20250301 AND 20250331;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 27260,
+      "reason": null
+    },
+    {
+      "id": "time_q1_gmv",
+      "question": "2025年第一季度的总销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(f.order_amount) AS 总销售额 FROM fact_order f INNER JOIN dim_date d ON f.date_id = d.date_id WHERE d.quarter = 'Q1' AND d.date_id BETWEEN 20250101 AND 20251231;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 80819,
+      "reason": null
+    }
+  ]
+}

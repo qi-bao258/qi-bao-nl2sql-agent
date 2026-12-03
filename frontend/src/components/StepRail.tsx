@@ -2,7 +2,7 @@
  * 智能体执行流程图组件
  * 按 LangGraph 节点拓扑展示各步骤状态
  */
-import { Check, Circle, LoaderCircle, X } from "lucide-react";
+import { Check, Circle, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { cn } from "../lib/format";
 import type { ProgressStatus, StepState } from "../types/agent";
 
@@ -16,41 +16,43 @@ type FlowNode = {
 };
 
 const nodes: FlowNode[] = [
-  { step: "抽取关键词", x: 410, y: 20 },
-  { step: "召回字段信息", x: 150, y: 112 },
-  { step: "召回指标信息", x: 410, y: 112 },
-  { step: "召回字段取值", x: 670, y: 112 },
-  { step: "合并召回信息", x: 410, y: 214 },
-  { step: "过滤指标信息", x: 290, y: 318 },
-  { step: "过滤表信息", x: 530, y: 318 },
-  { step: "添加额外上下文", x: 410, y: 422, w: 176 },
-  { step: "生成SQL", x: 410, y: 526 },
-  { step: "校验SQL", x: 410, y: 630 },
-  { step: "校正SQL", x: 670, y: 630 },
-  { step: "执行SQL", x: 410, y: 724 },
+  { step: "改写问题", x: 410, y: 20 },
+  { step: "抽取关键词", x: 410, y: 84 },
+  { step: "召回字段信息", x: 150, y: 176 },
+  { step: "召回指标信息", x: 410, y: 176 },
+  { step: "召回字段取值", x: 670, y: 176 },
+  { step: "合并召回信息", x: 410, y: 278 },
+  { step: "过滤指标信息", x: 290, y: 382 },
+  { step: "过滤表信息", x: 530, y: 382 },
+  { step: "添加额外上下文", x: 410, y: 486, w: 176 },
+  { step: "生成SQL", x: 410, y: 590 },
+  { step: "校验SQL", x: 410, y: 694 },
+  { step: "校正SQL", x: 670, y: 694 },
+  { step: "执行SQL", x: 410, y: 788 },
 ];
 
 const connectors = [
-  "M410 60 L410 84 L150 84 L150 106",
-  "M410 60 L410 106",
-  "M410 60 L410 84 L670 84 L670 106",
-  "M150 152 L150 178 L410 178 L410 208",
-  "M410 152 L410 208",
-  "M670 152 L670 178 L410 178 L410 208",
-  "M410 254 L410 282 L290 282 L290 312",
-  "M410 254 L410 282 L530 282 L530 312",
-  "M290 358 L290 386 L410 386 L410 416",
-  "M530 358 L530 386 L410 386 L410 416",
-  "M410 462 L410 520",
-  "M410 566 L410 624",
-  "M410 670 L410 718",
-  "M488 650 L586 650",
-  "M670 670 L670 696 L410 696 L410 718",
+  "M410 60 L410 78",
+  "M410 124 L410 148 L150 148 L150 170",
+  "M410 124 L410 170",
+  "M410 124 L410 148 L670 148 L670 170",
+  "M150 216 L150 242 L410 242 L410 272",
+  "M410 216 L410 272",
+  "M670 216 L670 242 L410 242 L410 272",
+  "M410 318 L410 346 L290 346 L290 376",
+  "M410 318 L410 346 L530 346 L530 376",
+  "M290 422 L290 450 L410 450 L410 480",
+  "M530 422 L530 450 L410 450 L410 480",
+  "M410 526 L410 584",
+  "M410 630 L410 688",
+  "M410 734 L410 782",
+  "M488 714 L586 714",
+  "M670 734 L670 760 L410 760 L410 782",
 ];
 
 const branchLabels = [
-  { text: "有误", x: 530, y: 642 },
-  { text: "无误", x: 366, y: 704 },
+  { text: "有误", x: 530, y: 706 },
+  { text: "无误", x: 366, y: 768 },
 ];
 
 function getStatusMap(steps: StepState[]) {
@@ -77,6 +79,11 @@ function NodeIcon({ status }: { status: FlowStatus }) {
     return <X className="h-3.5 w-3.5" aria-hidden="true" />;
   }
 
+  // 降级：该路召回失败但链路继续，用警示图标提示结果可能不完整
+  if (status === "degraded") {
+    return <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />;
+  }
+
   return <Circle className="h-3.5 w-3.5" aria-hidden="true" />;
 }
 
@@ -95,6 +102,7 @@ function FlowNodeCard({ node, status }: { node: FlowNode; status: FlowStatus }) 
           status === "running" && "border-brass/45 bg-brass/15 text-ink",
           status === "success" && "border-moss/25 bg-moss/10 text-ink",
           status === "error" && "border-tomato/35 bg-tomato/10 text-tomato",
+          status === "degraded" && "border-brass/45 bg-brass/15 text-brass",
         )}
       >
         <span
@@ -104,6 +112,7 @@ function FlowNodeCard({ node, status }: { node: FlowNode; status: FlowStatus }) 
             status === "running" && "bg-brass/20 text-brass",
             status === "success" && "bg-moss/15 text-moss",
             status === "error" && "bg-tomato/15 text-tomato",
+            status === "degraded" && "bg-brass/20 text-brass",
           )}
         >
           <NodeIcon status={status} />
@@ -127,10 +136,10 @@ export function StepRail({ steps = [] }: { steps?: StepState[] }) {
       </div>
 
       <div className="overflow-x-auto">
-        <div className="relative mx-auto h-[780px] w-[820px]">
+        <div className="relative mx-auto h-[844px] w-[820px]">
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full"
-            viewBox="0 0 820 780"
+            viewBox="0 0 820 844"
             fill="none"
             aria-hidden="true"
           >

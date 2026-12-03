@@ -59,6 +59,15 @@ class ValueESRepository:
                 batch_operations.append(asdict(value_info))
             await self.client.bulk(operations=batch_operations)
 
+    async def delete_by_ids(self, value_ids: list[str]):
+        """按 ValueInfo.id 批量删除取值文档（商品下架时摘除取值回流用）"""
+        if not value_ids:
+            return
+        operations = [
+            {"delete": {"_index": self.index_name, "_id": vid}} for vid in value_ids
+        ]
+        await self.client.bulk(operations=operations)
+
     async def search(
         self, keyword: str, score_threshold: float = 0.6, limit: int = 20
     ) -> list[ValueInfo]:

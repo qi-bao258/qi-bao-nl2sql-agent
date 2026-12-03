@@ -3,8 +3,15 @@
 
 负责根据关键词从字段向量知识库中召回候选字段
 它解决的是“用户问题可能对应哪些数据库字段”的问题
-本章的主线是：关键词扩展 -> Embedding -> Qdrant 相似度检索 -> ColumnInfo 去重
+主线是：关键词扩展 -> Embedding -> Qdrant 相似度检索 -> ColumnInfo 去重
+
+生产化改造（并发化与降级思路参考 DB-GPT 检索层设计，MIT 协议）：
+- 多关键词并发召回：Embedding 与向量检索按关键词并发执行，替代逐词串行
+- 子任务隔离：单个关键词召回失败只丢该词的结果，其余关键词正常生效
+- 节点级降级：检索服务整体异常时返回空候选并留痕，不中断问数链路
 """
+
+import asyncio
 
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
@@ -48,17 +55,35 @@ async def recall_column(state: DataAgentState, runtime: Runtime[DataAgentContext
         # 原始关键词和 LLM 扩展词一起参与召回；set 去重，避免重复请求同一关键词
         keywords = set(keywords + result)
 
+        async def _embed_and_search(keyword: str) -> list[ColumnInfo]:
+            """单关键词的完整召回子任务：向量化后立刻查一次向量库"""
+            embedding = await embedding_client.aembed_query(keyword)
+            return await column_qdrant_repository.search(embedding)
+
+        # 全部关键词并发召回；return_exceptions=True 把单点失败变成子任务级错误
+        results = await asyncio.gather(
+            *(_embed_and_search(keyword) for keyword in keywords),
+            return_exceptions=True,
+        )
+
         # 用字段 id 做唯一键，因为多个关键词、同一字段的多个向量点都可能命中同一个字段
         column_info_map: dict[str, ColumnInfo] = {}
-        for keyword in keywords:
-            # 查询词必须先转成向量，才能和第 9 章写入 Qdrant 的字段向量做相似度检索
-            embedding = await embedding_client.aembed_query(keyword)
-            current_column_infos: list[
-                ColumnInfo
-            ] = await column_qdrant_repository.search(embedding)
-            for column_info in current_column_infos:
+        failure_count = 0
+        for sub_result in results:
+            if isinstance(sub_result, BaseException):
+                # 单个关键词失败只影响该词的召回，留痕后继续消费其余结果
+                failure_count += 1
+                logger.warning(f"字段召回子任务失败，已跳过: {sub_result}")
+                continue
+            for column_info in sub_result:
                 if column_info.id not in column_info_map:
                     column_info_map[column_info.id] = column_info
+
+        # 全部子任务失败说明检索依赖整体不可用，标记 degraded 提示结果不完整
+        if results and failure_count == len(results):
+            logger.warning(f"{step} 全部子任务失败，判定为检索服务降级")
+            writer({"type": "progress", "step": step, "status": "degraded"})
+            return {"retrieved_column_infos": []}
 
         # 写回 state 的是去重后的 ColumnInfo 列表，不暴露 Qdrant 原始 point 结构
         retrieved_column_infos: list[ColumnInfo] = list(column_info_map.values())
@@ -66,6 +91,8 @@ async def recall_column(state: DataAgentState, runtime: Runtime[DataAgentContext
         writer({"type": "progress", "step": step, "status": "success"})
         return {"retrieved_column_infos": retrieved_column_infos}
     except Exception as e:
-        logger.error(f"{step} failed: {e}")
-        writer({"type": "progress", "step": step, "status": "error"})
-        raise
+        # 降级：召回依赖的检索服务故障时返回空候选，链路继续由下游节点兜底，
+        # 避免一路召回异常直接终结整条问数流程
+        logger.warning(f"{step} 整体失败，降级为空召回: {e}")
+        writer({"type": "progress", "step": step, "status": "degraded"})
+        return {"retrieved_column_infos": []}

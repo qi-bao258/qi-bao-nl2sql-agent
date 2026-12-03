@@ -1,0 +1,5 @@
+status	COUNT(*)
+active	5
+pending	1
+review	1
+inactive	1

@@ -40,8 +40,14 @@ class MySQLClientManager:
     def init(self):
         """初始化 Engine 和 Session 工厂"""
         # 创建异步 Engine，相当于先把“数据库连接能力”准备好
+        # pool_pre_ping 取连接前探活，pool_recycle 定期重建连接
+        # 两者组合避免长时间运行后被 MySQL 空闲超时掐断的陈旧连接
         self.engine = create_async_engine(
-            self._get_url(), pool_size=10, pool_pre_ping=True
+            self._get_url(),
+            pool_size=10,
+            max_overflow=10,
+            pool_pre_ping=True,
+            pool_recycle=3600,
         )
         # 基于 Engine 创建 Session 工厂，后面真正查库时再拿 session
         self.session_factory = async_sessionmaker(
@@ -53,10 +59,13 @@ class MySQLClientManager:
         await self.engine.dispose()
 
 
-# 一套连元数据库，一套连数仓模拟库
-# 后续由不同 repository 按职责分别使用
+# 一套连元数据库，一套连数仓模拟库，一套连数仓受限角色脱敏 schema，
+# 一套连数仓导入专用写账号；后续由不同 repository/服务按职责分别使用；
+# 受限角色的选择逻辑在 dependencies 层
 meta_mysql_client_manager = MySQLClientManager(app_config.db_meta)
 dw_mysql_client_manager = MySQLClientManager(app_config.db_dw)
+dw_analyst_mysql_client_manager = MySQLClientManager(app_config.db_dw_analyst)
+dw_write_mysql_client_manager = MySQLClientManager(app_config.db_dw_write)
 
 if __name__ == "__main__":
     dw_mysql_client_manager.init()

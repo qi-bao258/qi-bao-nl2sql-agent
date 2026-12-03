@@ -1,0 +1,563 @@
+{
+  "generated_at": "2026-12-02T02:20:46.017680",
+  "total": 20,
+  "passed": 16,
+  "failed": 4,
+  "errored": 0,
+  "pass_rate": 80.0,
+  "sql_match": 0,
+  "ordered_match": 4,
+  "order_sensitive_total": 8,
+  "results": [
+    {
+      "id": "monthly_2025",
+      "question": "2025年每个月的销售额趋势是怎样的",
+      "tags": [
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT FLOOR(date_id / 100) AS 月份, SUM(order_amount) AS 销售额 FROM fact_order WHERE date_id BETWEEN 20250101 AND 20251231 GROUP BY FLOOR(date_id / 100) ORDER BY 月份",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 12,
+      "actual_rows": 12,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(170293.5, 1)",
+          "(47187.5, 2)",
+          "(185647.5, 3)",
+          "(126620.0, 4)",
+          "(83476.0, 5)"
+        ],
+        "extra": [
+          "(170293.5, 202501)",
+          "(47187.5, 202502)",
+          "(185647.5, 202503)",
+          "(126620.0, 202504)",
+          "(83476.0, 202505)"
+        ],
+        "missing_count": 12,
+        "extra_count": 12
+      },
+      "elapsed_ms": 43528,
+      "reason": null
+    },
+    {
+      "id": "brand_apple_quarters",
+      "question": "苹果品牌各季度的销售额分别是多少",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT d.quarter AS 季度, SUM(f.order_amount) AS 销售额 FROM fact_order f JOIN dim_product p ON f.product_id = p.product_id JOIN dim_date d ON f.date_id = d.date_id WHERE p.brand = '苹果' GROUP BY d.quarter ORDER BY d.quarter",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 7,
+      "actual_rows": 4,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(107988.0, '2025Q1')",
+          "(53994.0, '2025Q2')",
+          "(89990.0, '2025Q3')",
+          "(98989.0, '2025Q4')",
+          "(80991.0, '2026Q1')"
+        ],
+        "extra": [
+          "(188979.0, 'Q1')",
+          "(116987.0, 'Q2')",
+          "(161982.0, 'Q3')",
+          "(98989.0, 'Q4')"
+        ],
+        "missing_count": 7,
+        "extra_count": 4
+      },
+      "elapsed_ms": 48759,
+      "reason": null
+    },
+    {
+      "id": "time_202609",
+      "question": "2026年9月的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(order_amount) AS `销售额` FROM fact_order WHERE date_id BETWEEN 20260901 AND 20260930;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 59316,
+      "reason": null
+    },
+    {
+      "id": "bottom3_category_qty",
+      "question": "销量最低的3个品类是哪些",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT dim_product.category AS 品类, SUM(fact_order.order_quantity) AS 销量 FROM fact_order JOIN dim_product ON fact_order.product_id = dim_product.product_id GROUP BY dim_product.category ORDER BY 销量 ASC LIMIT 3;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 3,
+      "actual_rows": 3,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 84441,
+      "reason": null
+    },
+    {
+      "id": "refund_2026h1_monthly",
+      "question": "2026年上半年每个月的退款金额分别是多少",
+      "tags": [
+        "退款",
+        "时间过滤",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT refund_date_id DIV 100 AS 退款月份, SUM(refund_amount) AS 退款金额 FROM fact_refund WHERE refund_date_id BETWEEN 20260101 AND 20260630 GROUP BY refund_date_id DIV 100 ORDER BY 退款月份;",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 6,
+      "actual_rows": 6,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(7683.0, 1)",
+          "(13158.5, 2)",
+          "(20444.0, 3)",
+          "(4456.0, 4)",
+          "(4809.0, 5)"
+        ],
+        "extra": [
+          "(7683.0, 202601)",
+          "(13158.5, 202602)",
+          "(20444.0, 202603)",
+          "(4456.0, 202604)",
+          "(4809.0, 202605)"
+        ],
+        "missing_count": 6,
+        "extra_count": 6
+      },
+      "elapsed_ms": 82441,
+      "reason": null
+    },
+    {
+      "id": "time_20250214_amount",
+      "question": "2025年2月14日当天的销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(order_amount) AS `销售额` FROM fact_order WHERE date_id = 20250214;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 147837,
+      "reason": null
+    },
+    {
+      "id": "top5_product_amount",
+      "question": "销售额最高的前5个商品是哪些",
+      "tags": [
+        "聚合排序",
+        "多表关联"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT dp.product_name AS 商品名称, SUM(fo.order_amount) AS 销售额 FROM fact_order fo JOIN dim_product dp ON fo.product_id = dp.product_id GROUP BY dp.product_id, dp.product_name ORDER BY 销售额 DESC LIMIT 5;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 5,
+      "actual_rows": 5,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 266029,
+      "reason": null
+    },
+    {
+      "id": "refund_no_reason_count",
+      "question": "七天无理由退款一共有多少笔",
+      "tags": [
+        "退款",
+        "过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(*) AS `七天无理由退款笔数` FROM fact_refund WHERE refund_reason = '七天无理由';",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 41581,
+      "reason": null
+    },
+    {
+      "id": "iphone_customer_count",
+      "question": "一共有多少位客户购买过iPhone 15 Pro",
+      "tags": [
+        "多表关联",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(DISTINCT f.customer_id) AS `购买过iPhone 15 Pro的客户数` FROM fact_order f INNER JOIN dim_product p ON f.product_id = p.product_id WHERE p.product_name = 'iPhone 15 Pro'",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 96047,
+      "reason": null
+    },
+    {
+      "id": "time_2025w1_qty",
+      "question": "2025年1月1日到7日的总销售数量是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(order_quantity) AS 总销售数量 FROM fact_order WHERE date_id BETWEEN 20250101 AND 20250107;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 21846,
+      "reason": null
+    },
+    {
+      "id": "refund_202503_by_order",
+      "question": "2025年3月产生的订单最终一共退了多少钱",
+      "tags": [
+        "退款",
+        "时间过滤",
+        "多表关联"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(r.refund_amount) AS 退款金额 FROM fact_order o INNER JOIN fact_refund r ON o.order_id = r.order_id WHERE o.date_id BETWEEN 20250301 AND 20250331",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 33078,
+      "reason": null
+    },
+    {
+      "id": "refund_2025q4",
+      "question": "2025年第四季度的退款金额是多少",
+      "tags": [
+        "退款",
+        "时间过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(fr.refund_amount) AS 退款金额 FROM fact_refund fr INNER JOIN dim_date dd ON fr.refund_date_id = dd.date_id WHERE dd.quarter = 'Q4' AND dd.date_id BETWEEN 20251001 AND 20251231",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 34113,
+      "reason": null
+    },
+    {
+      "id": "region_orders",
+      "question": "各地区的订单数分别是多少",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT dim_region.region_name AS 地区, COUNT(fact_order.order_id) AS 订单数 FROM fact_order JOIN dim_region ON fact_order.region_id = dim_region.region_id GROUP BY dim_region.region_name ORDER BY 订单数 DESC",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 5,
+      "actual_rows": 5,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 153576,
+      "reason": null
+    },
+    {
+      "id": "refund_ratio",
+      "question": "退款总金额占总销售额的比例是多少",
+      "tags": [
+        "退款",
+        "指标"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT (SELECT SUM(refund_amount) FROM fact_refund) / NULLIF((SELECT SUM(order_amount) FROM fact_order), 0) AS 退款金额占总销售额比例",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 70848,
+      "reason": null
+    },
+    {
+      "id": "orders_gt10000",
+      "question": "订单金额超过1万元的订单有多少笔",
+      "tags": [
+        "过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(*) AS 超过1万元订单数 FROM fact_order WHERE order_amount > 10000;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 45919,
+      "reason": null
+    },
+    {
+      "id": "cat_phone_2025",
+      "question": "手机数码品类2025年的销售额是多少",
+      "tags": [
+        "多表关联",
+        "时间过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(fo.order_amount) AS 销售额 FROM fact_order fo JOIN dim_product dp ON fo.product_id = dp.product_id WHERE dp.category = '手机数码' AND fo.date_id BETWEEN 20250101 AND 20251231;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 34247,
+      "reason": null
+    },
+    {
+      "id": "time_2025q2q3",
+      "question": "2025年第二季度和第三季度的合计销售额是多少",
+      "tags": [
+        "时间过滤",
+        "聚合"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT SUM(f.order_amount) AS `合计销售额` FROM fact_order f INNER JOIN dim_date d ON f.date_id = d.date_id WHERE d.quarter IN ('Q2', 'Q3') AND f.date_id BETWEEN 20250101 AND 20251231;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 74740,
+      "reason": null
+    },
+    {
+      "id": "north_refund_reason",
+      "question": "华北地区的退款原因分布是怎样的",
+      "tags": [
+        "退款",
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT fr.refund_reason AS 退款原因, COUNT(fr.refund_id) AS 退款数量 FROM fact_refund fr JOIN fact_order fo ON fr.order_id = fo.order_id JOIN dim_region dr ON fo.region_id = dr.region_id WHERE dr.region_name = '华北' GROUP BY fr.refund_reason ORDER BY 退款数量 DESC",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": true,
+      "expected_rows": 5,
+      "actual_rows": 5,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 42477,
+      "reason": null
+    },
+    {
+      "id": "cat_qty_rank",
+      "question": "各品类的总销量排名是怎样的",
+      "tags": [
+        "多表关联",
+        "聚合排序"
+      ],
+      "status": "fail",
+      "agent_sql": "SELECT dp.category AS 品类, SUM(fo.order_quantity) AS 总销量, RANK() OVER (ORDER BY SUM(fo.order_quantity) DESC) AS 排名 FROM fact_order fo INNER JOIN dim_product dp ON fo.product_id = dp.product_id GROUP BY dp.category ORDER BY 排名",
+      "sql_match": false,
+      "bag_match": false,
+      "ordered_match": false,
+      "expected_rows": 6,
+      "actual_rows": 6,
+      "diff": {
+        "bag_match": false,
+        "ordered_match": false,
+        "missing": [
+          "(4537.0, '食品饮料')",
+          "(4355.0, '休闲零食')",
+          "(355.0, '手机数码')",
+          "(331.0, '服饰')",
+          "(329.0, '鞋靴')"
+        ],
+        "extra": [
+          "(4537.0, 1, '食品饮料')",
+          "(4355.0, 2, '休闲零食')",
+          "(355.0, 3, '手机数码')",
+          "(331.0, 4, '服饰')",
+          "(329.0, 5, '鞋靴')"
+        ],
+        "missing_count": 6,
+        "extra_count": 6
+      },
+      "elapsed_ms": 64496,
+      "reason": null
+    },
+    {
+      "id": "refund_gt1000",
+      "question": "退款金额超过1000元的退款记录有多少条",
+      "tags": [
+        "退款",
+        "过滤"
+      ],
+      "status": "pass",
+      "agent_sql": "SELECT COUNT(*) AS 退款金额超过1000元的退款记录数 FROM fact_refund WHERE refund_amount > 1000;",
+      "sql_match": false,
+      "bag_match": true,
+      "ordered_match": null,
+      "expected_rows": 1,
+      "actual_rows": 1,
+      "diff": {
+        "bag_match": true,
+        "ordered_match": true,
+        "missing": [],
+        "extra": [],
+        "missing_count": 0,
+        "extra_count": 0
+      },
+      "elapsed_ms": 163997,
+      "reason": null
+    }
+  ]
+}

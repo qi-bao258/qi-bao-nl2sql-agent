@@ -5,31 +5,59 @@
 import {
   Activity,
   BarChart3,
+  Database,
   Eraser,
+  HelpCircle,
   History,
   Leaf,
   MessageSquarePlus,
   Server,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./components/Composer";
+import { CollectPanel } from "./components/CollectPanel";
 import { EmptyState } from "./components/EmptyState";
+import { HelpDialog } from "./components/HelpDialog";
+import { LoginGate, UserBadge } from "./components/LoginGate";
 import { MessageBubble } from "./components/MessageBubble";
+import { ProductDataDialog } from "./components/ProductDataDialog";
 import { streamQuery } from "./lib/agentApi";
 import { cn, summarizeResult } from "./lib/format";
+import {
+  deleteSession,
+  loadSessions,
+  normalizeRestoredMessages,
+  saveSession,
+  type StoredSession,
+} from "./lib/sessionStore";
 import type { AgentEvent, ChatMessage, StepState } from "./types/agent";
 
 const examples = [
   "统计 2025 年第一季度各大区的 GMV，并按 GMV 从高到低排序",
-  "统计 2025 年 3 月各商品品类的销量和销售额",
-  "查询华东地区 2025 年第一季度销售额最高的前 5 个商品",
-  "按会员等级统计 2025 年第一季度的订单数和销售额",
+  "2025 年 3 月哪个商品品类销售额最高？它的销量是多少？",
+  "充电宝最近有哪些商品？卖得怎么样？",
+  "对比 2025 年 3 月和 4 月的销售额，算环比增长率",
 ];
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "Vite /api proxy";
 
 function makeId() {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/** 历史列表时间展示：当天显示时分，更早显示月-日 */
+function formatHistoryTime(updatedAt: number) {
+  const date = new Date(updatedAt);
+  const now = new Date();
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (isToday) {
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+  return `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function upsertStep(steps: StepState[] = [], event: Extract<AgentEvent, { type: "progress" }>) {
@@ -42,11 +70,21 @@ function upsertStep(steps: StepState[] = [], event: Extract<AgentEvent, { type: 
   return next;
 }
 
-export default function App() {
+function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [activeController, setActiveController] = useState<AbortController | null>(null);
+  // 多轮会话标识：后端按 thread_id 延续对话历史；"新会话"按钮会重新生成
+  const [threadId, setThreadId] = useState(() => makeId());
+  // 历史对话列表（localStorage 持久化），侧栏展示并可点击回看/续聊
+  const [sessions, setSessions] = useState<StoredSession[]>(() => loadSessions());
+  // 使用说明弹窗
+  const [helpOpen, setHelpOpen] = useState(false);
+  // 数据总览弹窗（数仓 + 知识库双 Tab）
+  const [productsOpen, setProductsOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // 防止回看历史时因消息状态变化被重复写入（会刷新排序）
+  const lastSavedKeyRef = useRef<string>("");
 
   const isStreaming = Boolean(activeController);
   const canSubmit = draft.trim().length > 0 && !isStreaming;
@@ -56,12 +94,28 @@ export default function App() {
     [messages],
   );
 
+  // 侧栏历史按最近更新时间倒序（最新会话在最上面），渲染层兜底排序
+  const sortedSessions = useMemo(
+    () => [...sessions].sort((a, b) => b.updatedAt - a.updatedAt),
+    [sessions],
+  );
+
   useEffect(() => {
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
       behavior: "smooth",
     });
   }, [messages]);
+
+  // 流式结束后把当前会话持久化；回看历史触发的状态恢复因签名相同会被跳过
+  useEffect(() => {
+    if (isStreaming || messages.length === 0) return;
+    const lastMessage = messages[messages.length - 1];
+    const saveKey = `${threadId}:${messages.length}:${lastMessage?.id ?? ""}`;
+    if (lastSavedKeyRef.current === saveKey) return;
+    lastSavedKeyRef.current = saveKey;
+    setSessions(saveSession(threadId, messages));
+  }, [messages, isStreaming, threadId]);
 
   const startQuery = async (rawQuery = draft) => {
     const query = rawQuery.trim();
@@ -108,7 +162,12 @@ export default function App() {
               status: "done",
               content: summarizeResult(event.data),
               result: event.data,
+              sql: event.sql ?? message.sql,
             };
+          }
+
+          if (event.type === "summary") {
+            return { ...message, summary: event.text };
           }
 
           return {
@@ -122,7 +181,7 @@ export default function App() {
     };
 
     try {
-      await streamQuery(query, { signal: controller.signal, onEvent });
+      await streamQuery(query, { signal: controller.signal, onEvent, threadId });
       setMessages((current) =>
         current.map((message) =>
           message.id === assistantId && message.status === "streaming"
@@ -157,6 +216,30 @@ export default function App() {
     if (isStreaming) return;
     setMessages([]);
     setDraft("");
+    // 新会话必须换 thread_id，否则后端 checkpointer 会延续旧对话历史，
+    // 新会话里的首问会被误当成追问去做指代改写
+    setThreadId(makeId());
+    lastSavedKeyRef.current = "";
+  };
+
+  /** 点击侧栏历史项：恢复该会话的消息与 thread_id，可直接续聊 */
+  const restoreSession = (session: StoredSession) => {
+    if (isStreaming || session.threadId === threadId) return;
+    setMessages(normalizeRestoredMessages(session.messages));
+    setThreadId(session.threadId);
+    setDraft("");
+    lastSavedKeyRef.current = "";
+  };
+
+  /** 删除一条历史记录；若删除的是当前会话，则回到新会话状态 */
+  const removeSession = (removedThreadId: string) => {
+    if (isStreaming) return;
+    setSessions(deleteSession(removedThreadId));
+    if (removedThreadId === threadId) {
+      setMessages([]);
+      setThreadId(makeId());
+      lastSavedKeyRef.current = "";
+    }
   };
 
   return (
@@ -189,24 +272,59 @@ export default function App() {
               新会话
             </button>
 
+            <CollectPanel disabled={isStreaming} />
+
             <section>
               <div className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-ink/45">
                 <History className="h-3.5 w-3.5" aria-hidden="true" />
-                样例
+                历史对话
               </div>
-              <div className="space-y-2">
-                {examples.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    disabled={isStreaming}
-                    onClick={() => startQuery(example)}
-                    className="w-full border border-ink/10 bg-white/42 px-3 py-3 text-left text-sm leading-5 text-ink/75 transition hover:border-moss/35 hover:bg-white/75 disabled:cursor-not-allowed disabled:opacity-55"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
+              {sessions.length === 0 ? (
+                <div className="border border-dashed border-ink/15 px-3 py-4 text-xs leading-5 text-ink/40">
+                  还没有历史记录，发送提问后会自动保存在这里。
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sortedSessions.map((session) => {
+                    const isActive = session.threadId === threadId;
+                    return (
+                      <div
+                        key={session.threadId}
+                        className={cn(
+                          "group relative flex items-start border px-3 py-2.5 transition",
+                          isActive
+                            ? "border-moss/45 bg-white/80"
+                            : "border-ink/10 bg-white/42 hover:border-moss/35 hover:bg-white/75",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          disabled={isStreaming}
+                          onClick={() => restoreSession(session)}
+                          className="min-w-0 flex-1 text-left disabled:cursor-not-allowed disabled:opacity-55"
+                          title={session.title}
+                        >
+                          <div className="truncate text-sm leading-5 text-ink/80">{session.title}</div>
+                          <div className="mt-1 flex items-center gap-2 text-[11px] text-ink/40">
+                            <span>{formatHistoryTime(session.updatedAt)}</span>
+                            <span>{session.messages.length} 条消息</span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isStreaming}
+                          onClick={() => removeSession(session.threadId)}
+                          className="ml-2 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink/25 opacity-0 transition hover:bg-ink/5 hover:text-ink/70 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"
+                          title="删除该历史会话"
+                          aria-label="删除该历史会话"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
 
@@ -241,18 +359,39 @@ export default function App() {
                 <div className="truncate text-xs text-ink/45">FastAPI SSE / LangGraph</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={clearConversation}
-              disabled={messages.length === 0 || isStreaming}
-              className={cn(
-                "grid h-9 w-9 place-items-center rounded-full text-ink/55 transition hover:bg-ink/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35",
-              )}
-              title="清空"
-              aria-label="清空"
-            >
-              <Eraser className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              <UserBadge />
+              <button
+                type="button"
+                onClick={() => setProductsOpen(true)}
+                className="grid h-9 w-9 place-items-center rounded-full text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+                title="数据总览"
+                aria-label="数据总览"
+              >
+                <Database className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="grid h-9 w-9 place-items-center rounded-full text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+                title="使用说明"
+                aria-label="使用说明"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={clearConversation}
+                disabled={messages.length === 0 || isStreaming}
+                className={cn(
+                  "grid h-9 w-9 place-items-center rounded-full text-ink/55 transition hover:bg-ink/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35",
+                )}
+                title="清空"
+                aria-label="清空"
+              >
+                <Eraser className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -283,6 +422,18 @@ export default function App() {
           />
         </main>
       </div>
+
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <ProductDataDialog open={productsOpen} onClose={() => setProductsOpen(false)} />
     </div>
+  );
+}
+
+/** 登录门禁包装：未登录显示登录页，登录后渲染完整应用（顶栏含用户徽章） */
+export default function AppWithAuth() {
+  return (
+    <LoginGate>
+      <App />
+    </LoginGate>
   );
 }

@@ -5,10 +5,20 @@
 没有显式维护的信息，例如字段类型和字段示例值。Service 层只关心
 “需要哪些信息”，具体怎样查数仓由仓储层统一封装
 SQL 生成闭环中的数据库环境读取 SQL 校验和最终查询执行也集中放在这里
+
+生产化改造：
+- run 和 validate 前置 sql_guard 白名单校验，仓储层作为最后一道防线
+- run 增加执行超时和最大返回行数，防止大结果集拖垮服务和前端
 """
+
+import asyncio
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.conf.app_config import app_config
+from app.core.log import logger
+from app.core.sql_guard import SQLGuardError, guard_select_sql
 
 
 class DWMySQLRepository:
@@ -44,11 +54,44 @@ class DWMySQLRepository:
         return {"dialect": dialect, "version": version}
 
     async def validate(self, sql: str):
-        """用 EXPLAIN 让数据库提前解析 SQL，发现语法 表名 字段名等错误"""
+        """用 EXPLAIN 让数据库提前解析 SQL，发现语法 表名 字段名等错误
+
+        explain 语句无法参数化，因此拼接前必须先过 sql_guard 白名单，
+        否则注入的 SQL 片段会被拼进 explain 直接送到数据库。
+        """
+
+        # guard 失败抛 SQLGuardError，由 validate_sql 节点捕获后写入 state["error"]
+        guard_select_sql(sql)
         sql = f"explain {sql}"
-        await self.session.execute(text(sql))
+        await asyncio.wait_for(
+            self.session.execute(text(sql)),
+            timeout=app_config.sql.query_timeout,
+        )
 
     async def run(self, sql: str) -> list[dict]:
-        """执行最终 SQL，并把 SQLAlchemy 行对象转换成前端更易消费的字典列表"""
-        result = await self.session.execute(text(sql))
-        return [dict(row) for row in result.mappings().fetchall()]
+        """执行最终 SQL，并把 SQLAlchemy 行对象转换成前端更易消费的字典列表
+
+        生产化保护：
+        - guard_select_sql 做只读白名单校验，写操作/多语句/危险函数直接拒绝
+        - asyncio.wait_for 限制执行时长，超时抛 TimeoutError 由上层兜底
+        - fetchmany 限制返回行数，避免无 limit 的大结果集占满内存
+        """
+
+        guard_select_sql(sql)
+
+        async def _execute() -> list[dict]:
+            result = await self.session.execute(text(sql))
+            rows = result.mappings().fetchmany(app_config.sql.max_rows)
+            return [dict(row) for row in rows]
+
+        try:
+            return await asyncio.wait_for(
+                _execute(), timeout=app_config.sql.query_timeout
+            )
+        except asyncio.TimeoutError:
+            # 超时后当前 session 上的语句可能仍在数据库执行，记录便于排查慢查询
+            logger.error(f"SQL 执行超过 {app_config.sql.query_timeout}s 被中止")
+            raise SQLGuardError(
+                f"SQL 执行超过 {app_config.sql.query_timeout} 秒，"
+                "请尝试缩小时间范围或增加聚合粒度后重试"
+            )

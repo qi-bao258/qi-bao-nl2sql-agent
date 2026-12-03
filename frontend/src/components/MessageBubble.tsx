@@ -2,7 +2,7 @@
  * 聊天消息气泡组件
  * 组合展示用户问题、智能体回复、执行流程和结果表格
  */
-import { Bot, Copy, UserRound } from "lucide-react";
+import { Bot, Code2, Copy, UserRound } from "lucide-react";
 import { ResultTable } from "./ResultTable";
 import { StepRail } from "./StepRail";
 import { cn, formatTime, toClipboardText } from "../lib/format";
@@ -55,7 +55,24 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
           )}
 
           {!isUser && <StepRail steps={message.steps} />}
+          {!isUser && message.sql && (
+            <details className="mt-3 border border-ink/10 bg-white/70">
+              <summary className="flex cursor-pointer select-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink/55 transition hover:text-ink">
+                <Code2 className="h-3.5 w-3.5 text-moss" aria-hidden="true" />
+                查看本次执行的 SQL
+              </summary>
+              <pre className="overflow-x-auto border-t border-ink/10 bg-ink/[0.03] px-3 py-2.5 font-mono text-[11px] leading-5 text-ink/75">
+                {message.sql}
+              </pre>
+            </details>
+          )}
           {!isUser && message.result !== undefined && <ResultTable data={message.result} />}
+
+          {!isUser && message.summary && (
+            <div className="mt-3 border border-moss/25 bg-moss/10 px-3 py-2.5 text-sm leading-6 text-ink/85">
+              {message.summary}
+            </div>
+          )}
 
           <div
             className={cn(

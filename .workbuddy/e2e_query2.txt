@@ -1,0 +1,18 @@
+﻿data: {"type": "progress", "step": "鎶藉彇鍏抽敭璇?, "status": "running"}
+
+data: {"type": "progress", "step": "鎶藉彇鍏抽敭璇?, "status": "success"}
+
+data: {"type": "progress", "step": "鍙洖瀛楁淇℃伅", "status": "running"}
+
+data: {"type": "progress", "step": "鍙洖鎸囨爣淇℃伅", "status": "running"}
+
+data: {"type": "progress", "step": "鍙洖鍟嗗搧鐭ヨ瘑", "status": "running"}
+
+data: {"type": "progress", "step": "鍙洖瀛楁鍙栧€?, "status": "running"}
+
+data: {"type": "progress", "step": "鍙洖鍟嗗搧鐭ヨ瘑", "status": "success"}
+
+data: {"type": "progress", "step": "鍙洖鎸囨爣淇℃伅", "status": "success"}
+
+data: {"type": "progress", "step": "鍙洖瀛楁鍙栧€?, "status": "success"}
+

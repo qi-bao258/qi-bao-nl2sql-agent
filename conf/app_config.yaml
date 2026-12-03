@@ -19,9 +19,27 @@ db_meta:
 db_dw:
   host: ${oc.env:DB_HOST,localhost}
   port: ${oc.env:DB_PORT,3306}
-  user: ${oc.env:DB_USER,shopkeeper}
-  password: ${oc.env:DB_PASSWORD,change_me_local_only}
+  # DW 数仓走只读账号（纵深防御最后一层），未配置 DW_DB_* 时回退到通用账号
+  user: ${oc.env:DW_DB_USER,${oc.env:DB_USER,shopkeeper}}
+  password: ${oc.env:DW_DB_PASSWORD,${oc.env:DB_PASSWORD,change_me_local_only}}
   database: dw
+
+# 数据导入专用写连接：导入属高危写操作，与问数只读链路（dw_readonly）隔离；
+# 账号须具备 dw 库的 INSERT/CREATE 权限（本地为通用账号 didilili）
+db_dw_write:
+  host: ${oc.env:DB_HOST,localhost}
+  port: ${oc.env:DB_PORT,3306}
+  user: ${oc.env:DW_WRITE_DB_USER,${oc.env:DB_USER,shopkeeper}}
+  password: ${oc.env:DW_WRITE_DB_PASSWORD,${oc.env:DB_PASSWORD,change_me_local_only}}
+  database: dw
+
+# 受限角色（analyst）专用连接：dw_analyst schema 只含脱敏视图，PII 列物理不存在
+db_dw_analyst:
+  host: ${oc.env:DB_HOST,localhost}
+  port: ${oc.env:DB_PORT,3306}
+  user: ${oc.env:DW_ANALYST_DB_USER,dw_analyst}
+  password: ${oc.env:DW_ANALYST_DB_PASSWORD,change_me_local_only}
+  database: dw_analyst
 
 qdrant:
   host: ${oc.env:QDRANT_HOST,localhost}
@@ -42,3 +60,41 @@ llm:
   model_name: zai-org/GLM-5.3
   api_key: ${oc.env:LLM_API_KEY}
   base_url: https://api.siliconflow.cn/v1
+  # 单次 LLM 请求超时与自动重试，防止下游无响应挂住整条链路
+  # 2026-11-29：GLM-5.3 高峰期对大 prompt（字段推断）响应超过 60s，放宽到 180s
+  timeout: 180
+  max_retries: 2
+
+sql:
+  # SQL 执行（含 explain 校验）的超时秒数
+  query_timeout: 15
+  # 查询结果最大返回行数
+  max_rows: 500
+  # SQL 校验失败后的最大修正次数，超过后走兜底节点
+  max_correct_attempts: 2
+  # 结果解释节点最多喂给 LLM 的行数（大结果集只取前 N 行做解读）
+  explain_max_rows: 10
+
+api:
+  # API Key 为空表示未开启鉴权，仅限本地开发使用；生产必须设置 API_KEY
+  # （2026-12-02 起接口主门禁切换为 JWT 登录，api_key 保留给脚本/机器调用场景）
+  api_key: ${oc.env:API_KEY,""}
+  # 运行环境：dev（默认）/ prod；prod 下缺 jwt_secret 直接拒绝启动
+  env: ${oc.env:APP_ENV,dev}
+  # JWT 签名密钥：dev 未配置时用随机临时密钥（重启即失效），prod 必须显式配置
+  jwt_secret: ${oc.env:JWT_SECRET,""}
+  # 访问令牌有效期（小时）
+  jwt_expire_hours: 24
+
+checkpoint:
+  # 多轮会话持久化（LangGraph checkpointer）
+  # 为空时回退进程内 InMemorySaver，仅限本地开发；生产必须配置
+  url: ${oc.env:CHECKPOINT_DB_URL,""}
+
+memory:
+  # 多轮改写时最多携带的对话轮数
+  history_max_turns: 5
+
+alignment:
+  # 商品品类 LLM 映射的置信度阈值：达到自动归入枚举，低于进人工审核清单
+  confidence_threshold: 0.9

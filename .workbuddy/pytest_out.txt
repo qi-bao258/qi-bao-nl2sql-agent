@@ -1,0 +1,91 @@
+﻿
+=================================== ERRORS ====================================
+__________________ ERROR collecting tests/test_collector.py ___________________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_collector.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_collector.py:18: in <module>
+    from app.collector.collector import ProductCollector, run_collection
+E   ModuleNotFoundError: No module named 'app'
+____________________ ERROR collecting tests/test_memory.py ____________________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_memory.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_memory.py:16: in <module>
+    import app.agent.nodes.rewrite_query as rewrite_module
+E   ModuleNotFoundError: No module named 'app'
+_______________ ERROR collecting tests/test_product_pipeline.py _______________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_product_pipeline.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_product_pipeline.py:13: in <module>
+    from app.agent.state import ProductKnowledgeState
+E   ModuleNotFoundError: No module named 'app'
+____________________ ERROR collecting tests/test_review.py ____________________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_review.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_review.py:14: in <module>
+    from app.entities.product_knowledge import ProductKnowledge
+E   ModuleNotFoundError: No module named 'app'
+___________________ ERROR collecting tests/test_security.py ___________________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_security.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_security.py:14: in <module>
+    from app.api.security import verify_api_key
+E   ModuleNotFoundError: No module named 'app'
+______________ ERROR collecting tests/test_simhash_alignment.py _______________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_simhash_alignment.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_simhash_alignment.py:17: in <module>
+    from app.pipeline.alignment import LLMCategoryAligner
+E   ModuleNotFoundError: No module named 'app'
+__________________ ERROR collecting tests/test_sql_guard.py ___________________
+ImportError while importing test module 'D:\shopkeeper-agent\tests\test_sql_guard.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\28429\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_sql_guard.py:10: in <module>
+    from app.core.sql_guard import SQLGuardError, guard_select_sql
+E   ModuleNotFoundError: No module named 'app'
+============================== warnings summary ===============================
+.venv\Lib\site-packages\anyio\pytest_plugin.py:14
+  D:\shopkeeper-agent\.venv\Lib\site-packages\anyio\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+ERROR tests/test_collector.py
+ERROR tests/test_memory.py
+ERROR tests/test_product_pipeline.py
+ERROR tests/test_review.py
+ERROR tests/test_security.py
+ERROR tests/test_simhash_alignment.py
+ERROR tests/test_sql_guard.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 7 errors during collection !!!!!!!!!!!!!!!!!!!
+1 warning, 7 errors in 1.23s

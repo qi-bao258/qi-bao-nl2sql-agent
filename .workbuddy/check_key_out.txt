@@ -1,0 +1,11 @@
+﻿uv : Traceback (most recent call last):
+所在位置 行:517 字符: 138
++ ... ncoding($false))); uv run python .workbuddy\check_key.py 2>&1 | Out-F ...
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last) 
+   ::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "D:\shopkeeper-agent\.workbuddy\check_key.py", line 1, in <module>
+    from app.conf.app_config import app_config
+ModuleNotFoundError: No module named 'app'

@@ -83,6 +83,22 @@ tables:
         alias: [品牌, 品牌名称]
         sync: true
 
+  - name: dim_channel
+    role: dim
+    description: 渠道维度表，描述订单来源的销售渠道，如直营官网、天猫旗舰店等。
+    columns:
+      - name: channel_id
+        role: primary_key
+        description: 渠道唯一标识。
+        alias: [渠道ID]
+        sync: false
+
+      - name: channel_name
+        role: dimension
+        description: 渠道名称，如直营官网、天猫旗舰店、京东自营、抖音直播、线下门店。
+        alias: [渠道, 销售渠道, 渠道名称]
+        sync: true
+
   - name: dim_date
     role: dim
     description: 时间维度表，用于多时间粒度分析。
@@ -151,6 +167,12 @@ tables:
         alias: [地区ID, 区域ID]
         sync: false
 
+      - name: channel_id
+        role: foreign_key
+        description: 关联渠道维度的外键，表示订单通过哪个销售渠道成交。
+        alias: [渠道ID, 渠道]
+        sync: false
+
       - name: order_quantity
         role: measure
         description: 订单中商品的购买数量。
@@ -163,6 +185,46 @@ tables:
         alias: [销售额, 订单金额, 收入]
         sync: false
 
+  - name: fact_refund
+    role: fact
+    description: 退款事实表，记录订单的退款数量、退款金额和退款原因，通过订单ID与订单事实表关联。
+    columns:
+      - name: refund_id
+        role: primary_key
+        description: 退款记录唯一标识。
+        alias: [退款ID, 退款单号]
+        sync: false
+
+      - name: order_id
+        role: foreign_key
+        description: 关联订单事实表的外键，表示退款来自哪笔订单。
+        alias: [订单ID, 退款订单ID]
+        sync: false
+
+      - name: refund_date_id
+        role: foreign_key
+        description: 退款发生的日期，关联时间维度表；可能晚于订单日期（跨季度退款）。
+        alias: [退款日期, 退货日期]
+        sync: false
+
+      - name: refund_quantity
+        role: measure
+        description: 该笔退款退还的商品数量。
+        alias: [退款数量, 退货数量, 退货件数]
+        sync: false
+
+      - name: refund_amount
+        role: measure
+        description: 该笔退款退还的金额。
+        alias: [退款金额, 退款额, 退货金额]
+        sync: false
+
+      - name: refund_reason
+        role: dimension
+        description: 退款原因，如质量问题、七天无理由、尺寸不合适、发货延迟等。
+        alias: [退款原因, 退货原因]
+        sync: true
+
 metrics:
   - name: GMV
     description: 全称Gross Merchandise Value，表示所有订单的成交金额总和。
@@ -174,3 +236,20 @@ metrics:
     relevant_columns:
       - fact_order.order_quantity
     alias: [平均单价, 平均订单金额]
+  - name: 退款金额
+    description: 所有退款记录退还的金额总和，来自退款事实表。
+    relevant_columns:
+      - fact_refund.refund_amount
+    alias: [退款总额, 退货金额]
+  - name: 退款率
+    description: 退款订单数量占全部订单数量的比例，计算时需要同时查询订单事实表和退款事实表。
+    relevant_columns:
+      - fact_refund.order_id
+      - fact_order.order_id
+    alias: [退货率, 退款比例]
+  - name: 净销售额
+    description: 订单成交金额总和减去退款金额总和，即扣除退款后的实际销售所得。
+    relevant_columns:
+      - fact_order.order_amount
+      - fact_refund.refund_amount
+    alias: [实际销售额, 净收入]

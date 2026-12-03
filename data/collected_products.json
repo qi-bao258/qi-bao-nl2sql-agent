@@ -1,0 +1,30 @@
+{
+  "products": [],
+  "report": {
+    "fetched": 0,
+    "resumed_from_manifest": 0,
+    "skipped_robots": 0,
+    "skipped_whitelist": 0,
+    "skipped_source_disabled": 0,
+    "skipped_not_found": 0,
+    "skipped_no_product": 0,
+    "skipped_structure": 3,
+    "skipped_other": 0,
+    "circuit_breaked": [
+      "item.jd.com"
+    ],
+    "by_domain": {
+      "item.jd.com": {
+        "fetched": 0,
+        "resumed": 0,
+        "skipped": 3
+      }
+    },
+    "source_health": {
+      "item.jd.com": "broken"
+    },
+    "warnings": [
+      "来源结构异常熔断：京东商城(item.jd.com)（结构校验失败率过高 3/3），请检查页面 JSON-LD 结构是否变更"
+    ]
+  }
+}

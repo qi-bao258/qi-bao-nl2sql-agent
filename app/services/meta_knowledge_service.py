@@ -265,6 +265,10 @@ class MetaKnowledgeService:
         schema = OmegaConf.structured(MetaConfig)
         meta_config: MetaConfig = OmegaConf.to_object(OmegaConf.merge(schema, context))
 
+        # 元数据是 DW 的派生物：重建前清空旧数据，重复构建幂等
+        await self.meta_mysql_repository.clear_all()
+        logger.info("已清空 Meta MySQL 旧元数据（全量重建语义）")
+
         # 根据配置文件判断后续要进入哪条构建链路
         if meta_config.tables:
             # 将表信息和字段信息保存到 Meta MySQL

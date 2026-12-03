@@ -1,0 +1,56 @@
+data: {"type": "progress", "step": "抽取关键词", "status": "running"}
+
+data: {"type": "progress", "step": "抽取关键词", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段信息", "status": "running"}
+
+data: {"type": "progress", "step": "召回指标信息", "status": "running"}
+
+data: {"type": "progress", "step": "召回商品知识", "status": "running"}
+
+data: {"type": "progress", "step": "召回字段取值", "status": "running"}
+
+data: {"type": "progress", "step": "召回商品知识", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段信息", "status": "success"}
+
+data: {"type": "progress", "step": "召回字段取值", "status": "success"}
+
+data: {"type": "progress", "step": "召回指标信息", "status": "success"}
+
+data: {"type": "progress", "step": "合并召回信息", "status": "running"}
+
+data: {"type": "progress", "step": "合并召回信息", "status": "success"}
+
+data: {"type": "progress", "step": "过滤指标信息", "status": "running"}
+
+data: {"type": "progress", "step": "过滤表信息", "status": "running"}
+
+data: {"type": "progress", "step": "过滤指标信息", "status": "success"}
+
+data: {"type": "progress", "step": "过滤表信息", "status": "success"}
+
+data: {"type": "progress", "step": "添加额外上下文", "status": "running"}
+
+data: {"type": "progress", "step": "添加额外上下文", "status": "success"}
+
+data: {"type": "progress", "step": "生成SQL", "status": "running"}
+
+data: {"type": "progress", "step": "生成SQL", "status": "success"}
+
+data: {"type": "progress", "step": "校验SQL", "status": "running"}
+
+data: {"type": "progress", "step": "校验SQL", "status": "success"}
+
+data: {"type": "progress", "step": "执行SQL", "status": "running"}
+
+data: {"type": "progress", "step": "执行SQL", "status": "success"}
+
+data: {"type": "result", "data": [{"销售总额": 41099.5}]}
+
+data: {"type": "progress", "step": "解读结果", "status": "running"}
+
+data: {"type": "progress", "step": "解读结果", "status": "success"}
+
+data: {"type": "summary", "text": "华北地区销售总额为41099.5元。"}
+

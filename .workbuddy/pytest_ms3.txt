@@ -1,0 +1,93 @@
+﻿FFF...................                                                   [100%]
+================================== FAILURES ===================================
+_____________ test_config_rejects_duplicate_domain_across_sources _____________
+
+tmp_path = WindowsPath('C:/Users/28429/AppData/Local/Temp/pytest-of-28429/pytest-25/test_config_rejects_duplicate_0')
+
+    def test_config_rejects_duplicate_domain_across_sources(tmp_path):
+        """涓€涓煙鍚嶅悓鏃剁櫥璁板湪涓や釜鏉ユ簮蹇呴』鎷掔粷鍔犺浇"""
+    
+        path = write_collector_yaml(
+            tmp_path,
+            textwrap.dedent(
+                """
+                sources:
+                  - name: 鏉ユ簮A
+                    domains: [a.example.com]
+                    kind: crawl
+                    enabled: true
+                  - name: 鏉ユ簮B
+                    domains: [a.example.com]
+                    kind: crawl
+                    enabled: true
+                """
+            ),
+        )
+>       with pytest.raises(ValueError, match="鍙兘褰掑睘涓€涓潵婧?):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ValueError
+
+tests\test_multi_source.py:78: Failed
+______________________ test_config_rejects_invalid_kind _______________________
+
+tmp_path = WindowsPath('C:/Users/28429/AppData/Local/Temp/pytest-of-28429/pytest-25/test_config_rejects_invalid_ki0')
+
+    def test_config_rejects_invalid_kind(tmp_path):
+        """kind 鍙厑璁?crawl / authorized"""
+    
+        path = write_collector_yaml(
+            tmp_path,
+            textwrap.dedent(
+                """
+                sources:
+                  - name: 鏉ユ簮A
+                    domains: [a.example.com]
+                    kind: hacker
+                    enabled: true
+                """
+            ),
+        )
+>       with pytest.raises(ValueError, match="kind"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ValueError
+
+tests\test_multi_source.py:97: Failed
+____________________ test_config_accepts_authorized_source ____________________
+
+tmp_path = WindowsPath('C:/Users/28429/AppData/Local/Temp/pytest-of-28429/pytest-25/test_config_accepts_authorized0')
+
+    def test_config_accepts_authorized_source(tmp_path):
+        """鎺堟潈婧愶紙authorized锛夋槸鍚堟硶 kind锛屽姞杞介€氳繃"""
+    
+        path = write_collector_yaml(
+            tmp_path,
+            textwrap.dedent(
+                """
+                sources:
+                  - name: 瀹樻柟寮€鏀惧钩鍙?
+                    domains: [a.example.com]
+                    kind: authorized
+                    enabled: true
+                """
+            ),
+        )
+        config = load_collector_config(str(path))
+>       assert config.sources[0].kind == "authorized"
+               ^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+tests\test_multi_source.py:117: IndexError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\anyio\pytest_plugin.py:14
+  D:\shopkeeper-agent\.venv\Lib\site-packages\anyio\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_multi_source.py::test_config_rejects_duplicate_domain_across_sources
+FAILED tests/test_multi_source.py::test_config_rejects_invalid_kind - Failed:...
+FAILED tests/test_multi_source.py::test_config_accepts_authorized_source - In...
+3 failed, 19 passed, 1 warning in 1.42s

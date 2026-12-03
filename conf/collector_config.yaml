@@ -1,0 +1,51 @@
+# 商品采集器配置（与在线服务配置分离，采集是独立离线任务）
+
+collector:
+  # 运行模式：http=真实网络抓取（当前目标平台：京东）；fixtures=本地样例页面
+  mode: http
+  # fixtures 模式下页面根目录；http 模式忽略
+  fixtures_dir: data/fixtures
+
+  # ===== 来源校验 =====
+  # 域名白名单：白名单外一律拒绝请求（合规前置第一道闸）
+  # 目标平台：京东商品详情页（item.jd.com）
+  allowed_domains:
+    - item.jd.com
+  # 诚实 UA：标明爬虫身份与联系方式，不伪装浏览器
+  user_agent: "shopkeeper-agent-research-bot/0.1 (+contact@example.com)"
+
+  # ===== 频率控制 =====
+  # 请求间隔秒数 + 随机抖动上限（对京东保持低频礼貌抓取）
+  request_interval: 6.0
+  interval_jitter: 2.0
+  # 单站点单次运行最大抓取页数（小规模起步，观察后再放大）
+  daily_max_pages: 3
+  # 429/503 指数退避：起始秒数，每次翻倍
+  backoff_initial: 30
+  # 退避最大尝试次数（含首次请求），连续失败则当日熔断
+  backoff_max_attempts: 3
+
+  # ===== 结构校验熔断 =====
+  # 解析结构漂移（站点改版导致页面类型不符）的按域名熔断阈值：
+  # 失败率 >= parser_break_ratio 且样本数 >= parser_break_min_attempts
+  # 时当日熔断该站点，剩余 URL 跳过，避免批量产出垃圾数据
+  parser_break_ratio: 0.5
+  parser_break_min_attempts: 3
+
+  # ===== 多数据源治理 =====
+  # 来源注册表：新增/停用数据源只改这里，不动代码。
+  # kind: crawl=网页抓取（受白名单/robots/限速约束）；authorized=授权源（官方 API/服务商）
+  sources:
+    - name: 京东商城
+      domains: [item.jd.com]
+      kind: crawl
+      enabled: true
+  # 单一来源记录占比超过该阈值时作业告警（0-1），防止单点依赖静默恶化
+  single_source_alert_ratio: 0.8
+
+  # ===== 抓取入口 =====
+  # 待抓取的商品详情页 URL 列表（只采详情页一层，不跟随翻页链接）
+  seed_urls:
+    - https://item.jd.com/100012043978.html
+    - https://item.jd.com/100065113566.html
+    - https://item.jd.com/100020854986.html

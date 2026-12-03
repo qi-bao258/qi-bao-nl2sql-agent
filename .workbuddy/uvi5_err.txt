@@ -1,0 +1,37 @@
+﻿.
+Prefix dict has been built successfully.
+[32m2026-11-29 02:20:24.674[0m | [1mINFO    [0m | [35mrequest_id - 4be0ea70-b18c-44ee-9ae6-5d1b4cbd7e70[0m | [36mapp.agent.nodes.extract_keywords[0m:[36mextract_keywords[0m:[36m50[0m - [1m鎶藉彇鍏抽敭璇嶆垚鍔? ['绗竴瀛ｅ害', '鏌ヨ', '鏈€楂?, '鏌ヨ鍗庝笢鍦板尯 2025 骞寸涓€瀛ｅ害閿€鍞鏈€楂樼殑鍓?5 涓晢鍝?, '閿€鍞', '鍟嗗搧', '鍗庝笢鍦板尯'][0m
+[32m2026-11-29 02:20:24.929[0m | [31m[1mERROR   [0m | [35mrequest_id - 4be0ea70-b18c-44ee-9ae6-5d1b4cbd7e70[0m | [36mapp.agent.nodes.recall_product[0m:[36mrecall_product[0m:[36m56[0m - [31m[1m鍙洖鍟嗗搧鐭ヨ瘑 failed: Server disconnected without sending a response.[0m
+[32m2026-11-29 02:20:24.934[0m | [31m[1mERROR   [0m | [35mrequest_id - 4be0ea70-b18c-44ee-9ae6-5d1b4cbd7e70[0m | [36mapp.services.query_service[0m:[36mquery[0m:[36m96[0m - [31m[1m闂暟閾捐矾寮傚父缁堟锛歋erver disconnected without sending a response.[0m
+[33m[1mTraceback (most recent call last):[0m
+
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpx\_transports\default.py", line 101, in map_httpcore_exceptions
+    yield
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpx\_transports\default.py", line 394, in handle_async_request
+    resp = await self._pool.handle_async_request(req)
+                 鈹?   鈹?    鈹?                   鈹?<Request [b'POST']>
+                 鈹?   鈹?    鈹?<function AsyncConnectionPool.handle_async_request at 0x000002BF3A6C4CA0>
+                 鈹?   鈹?<AsyncConnectionPool [Requests: 0 active, 0 queued | Connections: 0 active, 0 idle]>
+                 鈹?<httpx.AsyncHTTPTransport object at 0x000002BF73E59E50>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection_pool.py", line 256, in handle_async_request
+    raise exc from None
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection_pool.py", line 236, in handle_async_request
+    response = await connection.handle_async_request(
+                     鈹?         鈹?<function AsyncHTTPConnection.handle_async_request at 0x000002BF3A6D3110>
+                     鈹?<AsyncHTTPConnection ['http://localhost:8081', HTTP/1.1, CLOSED, Request Count: 1]>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\connection.py", line 103, in handle_async_request
+    return await self._connection.handle_async_request(request)
+                 鈹?   鈹?          鈹?                   鈹?<Request [b'POST']>
+                 鈹?   鈹?          鈹?<function AsyncHTTP11Connection.handle_async_request at 0x000002BF3A6D0A90>
+                 鈹?   鈹?<AsyncHTTP11Connection ['http://localhost:8081', CLOSED, Request Count: 1]>
+                 鈹?<AsyncHTTPConnection ['http://localhost:8081', HTTP/1.1, CLOSED, Request Count: 1]>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\http11.py", line 136, in handle_async_request
+    raise exc
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\http11.py", line 106, in handle_async_request
+    ) = await self._receive_response_headers(**kwargs)
+              鈹?   鈹?                          鈹?{'request': <Request [b'POST']>}
+              鈹?   鈹?<function AsyncHTTP11Connection._receive_response_headers at 0x000002BF3A6D1010>
+              鈹?<AsyncHTTP11Connection ['http://localhost:8081', CLOSED, Request Count: 1]>
+  File "D:\shopkeeper-agent\.venv\Lib\site-packages\httpcore\_async\http11.py", line 177, in _receive_response_headers
+    event = await self._receive_event(timeout=timeout)
+   

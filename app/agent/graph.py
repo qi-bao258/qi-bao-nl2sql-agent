@@ -8,21 +8,34 @@
 """
 
 import asyncio
+import sys
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.constants import END, START
 from langgraph.graph import StateGraph
 
 from app.agent.context import DataAgentContext
+from app.conf.app_config import app_config
+
+# Windows 默认 ProactorEventLoop 与 psycopg 异步模式不兼容，必须切换；
+# 在模块导入期设置（早于任何 loop 创建），覆盖 API 服务与评测脚本两类入口
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from app.agent.nodes.add_extra_context import add_extra_context
 from app.agent.nodes.correct_sql import correct_sql
+from app.agent.nodes.explain_result import explain_result
 from app.agent.nodes.extract_keywords import extract_keywords
 from app.agent.nodes.filter_metric import filter_metric
 from app.agent.nodes.filter_table import filter_table
 from app.agent.nodes.generate_sql import generate_sql
+from app.agent.nodes.handle_failure import handle_failure
 from app.agent.nodes.merge_retrieved_info import merge_retrieved_info
 from app.agent.nodes.recall_column import recall_column
 from app.agent.nodes.recall_metric import recall_metric
+from app.agent.nodes.recall_product import recall_product
 from app.agent.nodes.recall_value import recall_value
+from app.agent.nodes.rewrite_query import rewrite_query
 from app.agent.nodes.run_sql import run_sql
 from app.agent.nodes.validate_sql import validate_sql
 from app.agent.state import DataAgentState
@@ -33,11 +46,13 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
+from app.repositories.es.product_es_repository import ProductESRepository
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
+from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
 
 # StateGraph 声明整张图使用的状态结构和运行时上下文结构
 graph_builder = StateGraph(state_schema=DataAgentState, context_schema=DataAgentContext)
@@ -47,6 +62,7 @@ graph_builder.add_node("extract_keywords", extract_keywords)
 graph_builder.add_node("recall_column", recall_column)
 graph_builder.add_node("recall_value", recall_value)
 graph_builder.add_node("recall_metric", recall_metric)
+graph_builder.add_node("recall_product", recall_product)
 graph_builder.add_node("merge_retrieved_info", merge_retrieved_info)
 graph_builder.add_node("filter_metric", filter_metric)
 graph_builder.add_node("filter_table", filter_table)
@@ -55,19 +71,27 @@ graph_builder.add_node("generate_sql", generate_sql)
 graph_builder.add_node("validate_sql", validate_sql)
 graph_builder.add_node("correct_sql", correct_sql)
 graph_builder.add_node("run_sql", run_sql)
+graph_builder.add_node("handle_failure", handle_failure)
+graph_builder.add_node("rewrite_query", rewrite_query)
+# 结果解释节点：把执行结果解读成自然语言结论
+graph_builder.add_node("explain_result", explain_result)
 
-# 从用户问题开始，先抽取关键词作为后续检索的基础
-graph_builder.add_edge(START, "extract_keywords")
+# 从用户问题开始：多轮对话先结合历史改写追问，再抽取关键词做检索
+# 首轮 chat_history 为空，改写节点直接透传原始问题，不产生额外开销
+graph_builder.add_edge(START, "rewrite_query")
+graph_builder.add_edge("rewrite_query", "extract_keywords")
 
-# 关键词抽取后并行进入三类召回，分别面向字段 字段值和业务指标
+# 关键词抽取后并行进入四类召回，分别面向字段 字段值 业务指标和商品知识
 graph_builder.add_edge("extract_keywords", "recall_column")
 graph_builder.add_edge("extract_keywords", "recall_value")
 graph_builder.add_edge("extract_keywords", "recall_metric")
+graph_builder.add_edge("extract_keywords", "recall_product")
 
-# 三路召回都完成后，再进入统一的信息合并节点
+# 四路召回都完成后，再进入统一的信息合并节点
 graph_builder.add_edge("recall_column", "merge_retrieved_info")
 graph_builder.add_edge("recall_value", "merge_retrieved_info")
 graph_builder.add_edge("recall_metric", "merge_retrieved_info")
+graph_builder.add_edge("recall_product", "merge_retrieved_info")
 
 # 合并后的候选信息继续拆成表过滤和指标过滤两条线
 graph_builder.add_edge("merge_retrieved_info", "filter_table")
@@ -76,20 +100,115 @@ graph_builder.add_edge("merge_retrieved_info", "filter_metric")
 # 表和指标都过滤完成后，统一补充生成 SQL 所需的上下文
 graph_builder.add_edge("filter_table", "add_extra_context")
 graph_builder.add_edge("filter_metric", "add_extra_context")
-graph_builder.add_edge("add_extra_context", "generate_sql")
+
+
+# 空召回澄清门禁：四路召回 + 过滤后仍没有任何候选表时，
+# 直接进入失败兜底给出可读话术，不再浪费 LLM 生成必然无法执行的 SQL
+# （先判断知识库可答、再进入生成，参考 DB-GPT 的数据代理前置校验思路，MIT 协议）
+def route_after_context(state: DataAgentState) -> str:
+    if not (state.get("table_infos") or []):
+        return "handle_failure"
+    return "generate_sql"
+
+
+graph_builder.add_conditional_edges(
+    source="add_extra_context",
+    path=route_after_context,
+    path_map={
+        "generate_sql": "generate_sql",
+        "handle_failure": "handle_failure",
+    },
+)
 graph_builder.add_edge("generate_sql", "validate_sql")
 
-# SQL 校验通过就直接执行，校验失败则先进入修正节点
+
+# SQL 校验通过直接执行；失败则进入修正，修正结果必须回到 validate_sql 重新校验
+# 修正次数达到上限后路由进 handle_failure 兜底，保证任何失败都以结构化事件收尾
+def route_after_validate(state: DataAgentState) -> str:
+    if state.get("error") is None:
+        return "run_sql"
+    if state.get("correct_count", 0) >= app_config.sql.max_correct_attempts:
+        return "handle_failure"
+    return "correct_sql"
+
+
 graph_builder.add_conditional_edges(
     source="validate_sql",
-    path=lambda state: "run_sql" if state["error"] is None else "correct_sql",
-    path_map={"run_sql": "run_sql", "correct_sql": "correct_sql"},
+    path=route_after_validate,
+    path_map={
+        "run_sql": "run_sql",
+        "correct_sql": "correct_sql",
+        "handle_failure": "handle_failure",
+    },
 )
-graph_builder.add_edge("correct_sql", "run_sql")
-graph_builder.add_edge("run_sql", END)
+# 修正后的 SQL 先重新校验再决定执行或继续修正，不再直接进入 run_sql
+graph_builder.add_edge("correct_sql", "validate_sql")
+# 执行成功后进入结果解释节点，把数据解读成自然语言结论再收尾
+graph_builder.add_edge("run_sql", "explain_result")
+graph_builder.add_edge("explain_result", END)
+graph_builder.add_edge("handle_failure", END)
 
-# 编译后的 graph 是对外使用的 Agent 执行入口
-graph = graph_builder.compile()
+# 多轮记忆 checkpointer：按 CHECKPOINT_DB_URL 选择持久化实现
+# - 配置了 PostgreSQL 连接串：AsyncPostgresSaver，多 worker/重启后多轮上下文不丢（生产）
+# - 未配置：InMemorySaver 进程内兜底，仅限本地开发（零配置启动体验）
+#
+# 注意：AsyncPostgresSaver 的构造函数要求运行中的事件循环（内部锁/池绑定 loop），
+# 不能在模块导入期创建。因此这里只做配置校验，实际创建在两处完成：
+# - lifespan 启动阶段调用 init_checkpointer()（事件循环内，含建表 setup）
+# - 首次请求经 get_graph() 编译 graph 时读取已初始化的 checkpointer
+checkpointer: BaseCheckpointSaver | None = None
+_graph_compiled = None
+
+if app_config.api.env == "prod" and not app_config.checkpoint.url:
+    # fail-closed：生产环境不允许静默退化为内存记忆（多 worker 下必然对话错乱）
+    raise RuntimeError(
+        "生产环境必须配置 CHECKPOINT_DB_URL（多轮会话持久化），"
+        "禁止使用进程内 InMemorySaver 上线"
+    )
+
+
+async def init_checkpointer() -> BaseCheckpointSaver:
+    """lifespan 启动阶段初始化 checkpointer（Postgres 模式含幂等建表）"""
+
+    global checkpointer
+    if checkpointer is not None:
+        return checkpointer
+
+    if app_config.checkpoint.url:
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+        from psycopg import AsyncConnection
+        from psycopg.rows import dict_row
+
+        # 单连接方案：AsyncPostgresSaver 内部用 asyncio.Lock 串行化 checkpoint
+        # 读写，小团队并发规模下足够；连接池方案在 Win+Py3.14 存在调度兼容问题
+        conn = await AsyncConnection.connect(
+            app_config.checkpoint.url,
+            autocommit=True,
+            prepare_threshold=0,
+            row_factory=dict_row,
+        )
+        checkpointer = AsyncPostgresSaver(conn)
+        # 幂等建 checkpoint 表（CREATE IF NOT EXISTS 语义）
+        await checkpointer.setup()
+    else:
+        checkpointer = InMemorySaver()
+    return checkpointer
+
+
+def get_graph():
+    """获取编译后的 graph（惰性单例）：checkpointer 就绪后才能编译"""
+
+    global _graph_compiled, checkpointer
+    if _graph_compiled is None:
+        if app_config.checkpoint.url and checkpointer is None:
+            raise RuntimeError(
+                "checkpointer 尚未初始化：请先在 lifespan 中调用 init_checkpointer()"
+            )
+        if checkpointer is None:
+            # 评测脚本等非 lifespan 场景的兜底：dev 无连接串时用内存实现
+            checkpointer = InMemorySaver()
+        _graph_compiled = graph_builder.compile(checkpointer=checkpointer)
+    return _graph_compiled
 
 # print(graph.get_graph().draw_mermaid())
 
@@ -121,6 +240,11 @@ if __name__ == "__main__":
                 qdrant_client_manager.client
             )
             value_es_repository = ValueESRepository(es_client_manager.client)
+            # 商品知识召回依赖的向量集合与全文索引
+            product_qdrant_repository = ProductQdrantRepository(
+                qdrant_client_manager.client
+            )
+            product_es_repository = ProductESRepository(es_client_manager.client)
 
             # 当前只需要传入原始问题，后续节点会逐步写回召回、过滤和额外上下文结果
             state = DataAgentState(query="统计华北地区的销售总额")
@@ -129,12 +253,14 @@ if __name__ == "__main__":
                 embedding_client=embedding_client_manager.client,
                 metric_qdrant_repository=metric_qdrant_repository,
                 value_es_repository=value_es_repository,
+                product_qdrant_repository=product_qdrant_repository,
+                product_es_repository=product_es_repository,
                 meta_mysql_repository=meta_mysql_repository,
                 dw_mysql_repository=dw_mysql_repository,
             )
 
             # stream_mode="custom" 会接收各节点通过 runtime.stream_writer 写出的进度信息
-            async for chunk in graph.astream(
+            async for chunk in (await get_graph()).astream(
                 input=state, context=context, stream_mode="custom"
             ):
                 print(chunk)

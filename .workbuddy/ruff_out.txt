@@ -1,0 +1,38 @@
+﻿E902 绯荤粺鎵句笉鍒版寚瀹氱殑鏂囦欢銆?(os error 2)
+--> app\main.py:1:1
+
+I001 [*] Import block is un-sorted or un-formatted
+  --> app\services\collect_service.py:11:1
+   |
+ 9 |   """
+10 |
+11 | / import asyncio
+12 | | from datetime import datetime, timezone
+13 | | from pathlib import Path
+14 | |
+15 | | from app.agent.llm import llm
+16 | | from app.collector.collector import run_collection
+17 | | from app.collector.config import load_collector_config
+18 | | from app.collector.fetcher import FileFetcher, HttpFetcher
+19 | | from app.clients.embedding_client_manager import embedding_client_manager
+20 | | from app.clients.es_client_manager import es_client_manager
+21 | | from app.clients.mysql_client_manager import (
+22 | |     dw_mysql_client_manager,
+23 | |     meta_mysql_client_manager,
+24 | | )
+25 | | from app.clients.qdrant_client_manager import qdrant_client_manager
+26 | | from app.core.log import logger
+27 | | from app.pipeline.alignment import LLMCategoryAligner
+28 | | from app.repositories.es.product_es_repository import ProductESRepository
+29 | | from app.repositories.es.value_es_repository import ValueESRepository
+30 | | from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
+31 | | from app.repositories.mysql.meta.product_meta_repository import ProductMetaRepository
+32 | | from app.repositories.qdrant.product_qdrant_repository import ProductQdrantRepository
+33 | | from app.services.product_pipeline_service import ProductPipelineService
+   | |________________________________________________________________________^
+34 |
+35 |   # 閲囬泦杈撳嚭涓?manifest 鏂偣鏂囦欢璺緞锛屼笌鑴氭湰鍏ュ彛淇濇寔涓€鑷?   |
+help: Organize imports
+
+Found 2 errors.
+[*] 1 fixable with the `--fix` option.

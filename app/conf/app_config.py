@@ -85,6 +85,62 @@ class LLMConfig:
     model_name: str
     api_key: str
     base_url: str
+    # 单次请求超时秒数，防止下游模型服务无响应挂住整条链路
+    timeout: float
+    # 网络/限流类错误的自动重试次数，由 OpenAI SDK 内部实现指数退避
+    max_retries: int
+
+
+@dataclass
+class SqlConfig:
+    """SQL 执行与修正闭环的安全配置"""
+
+    # 单条 SQL 的执行超时秒数（validate 的 explain 与 run 共用）
+    query_timeout: float
+    # run 最多返回的行数，防止无 limit 大结果集拖垮服务和前端
+    max_rows: int
+    # validate 失败后允许的 SQL 修正次数上限，超过后进入兜底节点
+    max_correct_attempts: int
+    # 结果解释节点最多喂给 LLM 的行数，控制解释阶段的 token 成本
+    explain_max_rows: int
+
+
+@dataclass
+class ApiConfig:
+    """API 鉴权配置"""
+
+    # 为空表示未开启鉴权（仅限本地开发）；生产必须配置
+    api_key: str
+    # 运行环境：dev / prod；prod 下未配置 jwt_secret 将拒绝启动（fail-closed）
+    env: str
+    # JWT 签名密钥；dev 未配置时用随机临时密钥（重启即失效），prod 必须显式配置
+    jwt_secret: str
+    # 访问令牌有效期（小时）
+    jwt_expire_hours: int
+
+
+@dataclass
+class CheckpointConfig:
+    """多轮会话持久化配置（LangGraph checkpointer）"""
+
+    # PostgreSQL 连接串（psycopg 格式）；为空时回退进程内 InMemorySaver（仅限开发）
+    url: str
+
+
+@dataclass
+class MemoryConfig:
+    """多轮记忆配置"""
+
+    # 改写追问时最多携带的对话轮数，防止历史无限膨胀撑爆 prompt
+    history_max_turns: int
+
+
+@dataclass
+class AlignmentConfig:
+    """商品品类自动对齐配置（M3）"""
+
+    # LLM 映射置信度阈值：达到则自动归入枚举，低于则进入人工审核
+    confidence_threshold: float
 
 
 @dataclass
@@ -94,10 +150,19 @@ class AppConfig:
     logging: LoggingConfig
     db_meta: DBConfig
     db_dw: DBConfig
+    # 数仓受限角色专用连接：指向只含脱敏视图的 schema（M4 数据权限）
+    db_dw_analyst: DBConfig
+    # 数据导入专用写连接：与问数只读链路隔离（详见 conf/app_config.yaml 注释）
+    db_dw_write: DBConfig
     qdrant: QdrantConfig
     embedding: EmbeddingConfig
     es: ESConfig
     llm: LLMConfig
+    sql: SqlConfig
+    api: ApiConfig
+    checkpoint: CheckpointConfig
+    memory: MemoryConfig
+    alignment: AlignmentConfig
 
 
 # 从当前文件位置回到项目根目录，再定位到 conf/app_config.yaml
