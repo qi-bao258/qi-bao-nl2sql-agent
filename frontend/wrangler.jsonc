@@ -1,0 +1,13 @@
+{
+  // Cloudflare Workers 部署配置（纯静态资源站点，后端不运行在 Workers 上）
+  // 部署命令在 frontend 目录执行：npx wrangler deploy
+  // 本地预览：npx wrangler dev
+  "name": "nl2sql-agent",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    // Vite 构建产物目录（构建命令：corepack pnpm run build）
+    "directory": "./dist",
+    // SPA 回退：未匹配路径统一返回 index.html，由前端路由接管
+    "not_found_handling": "single-page-application"
+  }
+}

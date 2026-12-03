@@ -7,6 +7,7 @@ FastAPI 应用入口
 """
 
 import asyncio
+import os
 import sys
 import uuid
 
@@ -26,6 +27,7 @@ def selector_loop_factory(use_subprocess: bool = False) -> asyncio.SelectorEvent
     return asyncio.SelectorEventLoop()
 
 from fastapi import FastAPI, Request  # noqa: E402  # 必须在 loop 策略设置之后导入
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 from app.api.lifespan import lifespan  # noqa: E402
 from app.api.routers.auth_router import auth_router  # noqa: E402
@@ -36,6 +38,18 @@ from app.core.context import request_id_ctx_var  # noqa: E402
 
 # lifespan 交给 FastAPI 管理，用于在服务启动和关闭时统一初始化与释放外部客户端
 app = FastAPI(lifespan=lifespan)
+
+# CORS：开发与同域部署无需此项（前端走同源/代理）；当前端部署在独立域名
+# （如 Cloudflare Pages/Workers）而后端在另一域名时必须配置。
+# 通过 CORS_ORIGINS 环境变量声明允许的前端来源，逗号分隔；"*" 表示放开（仅限演示）。
+_cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 # 把查询路由注册进应用；没有挂载时，/docs 和真实 HTTP 请求都访问不到该接口
 app.include_router(query_router)
