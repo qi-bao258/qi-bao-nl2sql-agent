@@ -1,12 +1,20 @@
 {
-  // Cloudflare Workers 部署配置（纯静态资源站点，后端不运行在 Workers 上）
+  // Cloudflare Workers 部署配置：静态前端 + 本地后端桥接（见 worker/bridge.ts）
   // 部署命令在 frontend 目录执行：npx wrangler deploy
-  // 本地预览：npx wrangler dev
+  // 本地中继：uv run python app/scripts/cf_bridge_client.py wss://<本域名>/ws
   "name": "nl2sql-agent",
   "compatibility_date": "2026-11-01",
+  "main": "worker/bridge.ts",
+  "durable_objects": {
+    "bindings": [{ "name": "BRIDGE", "class_name": "BridgeDO" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BridgeDO"] }
+  ],
   "assets": {
     // Vite 构建产物目录（构建命令：corepack pnpm run build）
     "directory": "./dist",
+    "binding": "ASSETS",
     // SPA 回退：未匹配路径统一返回 index.html，由前端路由接管
     "not_found_handling": "single-page-application"
   }
