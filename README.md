@@ -17,7 +17,7 @@
 
 **📢 说明**：这是一个可以直接跑起来的完整项目，不是只调用一次大模型接口的 Demo。
 
-它围绕电商数仓问数场景，先构建元数据知识库，再做字段、指标、字段取值的混合检索，随后用 `LangGraph` 编排多阶段问数流程，完成 SQL 生成、校验、修正、执行和前端流式展示。换句话说，这里覆盖的是 AI 应用从数据准备、检索增强、智能体编排、接口交付到前端联调的完整工程主线。
+它围绕电商数仓问数场景，先构建元数据知识库，再做字段、指标、字段取值的混合检索，随后用 `LangGraph` 编排多阶段问数流程，完成 SQL 生成、校验、修正、执行和前端流式展示。在此之上还实现了 JWT 登录与角色权限、多轮会话持久化、业务数据导入和 61 条用例的自动化评测回归。换句话说，这里覆盖的是 AI 应用从数据准备、检索增强、智能体编排、接口交付到前端联调的完整工程主线。
 
 > **来源与改编说明**：本项目为个人实践项目，初始版本与整体思路来源于 [ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 中的 [实战项目-电商问数](https://github.com/didilili/ai-agents-from-zero/tree/main/%E5%AE%9E%E6%88%98%E9%A1%B9%E7%9B%AE-%E7%94%B5%E5%95%86%E9%97%AE%E6%95%B0)，业务原型参考自尚硅谷「大模型智能体掌柜问数」。本仓库在其基础上重构了配置管理、补齐了可复现的启动文档，并完成开源工程化整理。原始代码版权归原作者所有，遵循 MIT 协议，详见 [来源与许可](#license)。
 
@@ -31,11 +31,11 @@
 
 `电商问数` 要解决的就是这个问题：
 
-- 用户用自然语言提问
+- 用户登录后用自然语言提问
 - 系统自动召回相关字段、指标和字段取值
 - 大模型基于上下文进行分步推理
-- 生成 SQL 并查询数据仓库
-- 以流式方式返回分析结果
+- 生成 SQL 并校验、执行，查询数据仓库
+- 以流式方式返回执行进度、查询结果与自然语言结论
 
 <a id="features"></a>
 
@@ -51,10 +51,14 @@
     - 比单纯做表级或字段级检索更贴近真实企业分析流程。
 - **从检索到执行的完整可运行链路**
     - 不停留在 Prompt 设计，而是会真实生成 SQL、执行查询，并以流式方式返回结果。
+- **JWT 登录与角色权限**
+    - `admin` 可用数据导入与全部明细；`analyst` 连接脱敏视图，客户敏感列物理不可见。登录失败响应统一文案，防用户名枚举。
+- **多轮问数与会话持久化**
+    - 每个会话持有 `thread_id`，追问（如「那华东呢」）由改写节点结合最近几轮历史改写成独立问题后进入检索与生成链路；会话历史通过 Postgres checkpointer 持久化，服务重启不丢失。
 - **工程化后端结构清晰**
     - 基于 `FastAPI + LangGraph + Repository + Client Manager` 组织配置、客户端、仓储层、服务层与智能体流程，便于维护和扩展。
-- **可扩展的分层设计**
-    - 配置、客户端、仓储、服务、智能体流程各自独立，可在此基础上继续扩展权限控制、SQL 审核、结果可视化等企业级能力。
+- **配套评测回归**
+    - 61 条 NL2SQL 评测用例覆盖时间过滤、退款、渠道、多表关联、聚合排序、空结果等场景，报告可接入 CI 门禁。
 
 这套架构适用于以下场景：
 
@@ -110,8 +114,11 @@
 | 全文检索   | `Elasticsearch`                   | 保存字段真实取值，支持关键词和值域检索         |
 | Embedding  | `TEI` / `BAAI/bge-large-zh-v1.5`  | 将字段、指标、问题等文本转成向量               |
 | 智能体编排 | `LangGraph`                       | 组织多阶段问数工作流                           |
+| 会话持久化 | `PostgreSQL` / LangGraph checkpointer | 按 `thread_id` 持久化多轮对话历史          |
 | 模型接入   | `LangChain`                       | 封装 LLM 与 Embedding 调用                     |
 | 后端接口   | `FastAPI`                         | 提供问数 API、依赖注入和生命周期管理           |
+| 认证鉴权   | `PyJWT` / `bcrypt`                | JWT 登录、角色门禁与令牌续期                   |
+| SQL 防护   | `sqlglot`                         | 只读白名单静态校验，拦截写操作与危险语句       |
 | 流式协议   | `SSE`                             | 实时返回节点进度、查询结果和错误消息           |
 | 前端       | `React` / `Vite` / `Tailwind CSS` | 提供聊天式问数界面和流程展示                   |
 | 日志追踪   | `ContextVar` / `loguru`           | 为并发请求注入 request_id，便于排查链路        |
@@ -128,21 +135,23 @@ qi-bao-nl2sql-agent/
 │   ├── api/              # FastAPI 路由、依赖注入、生命周期和请求结构
 │   ├── clients/          # MySQL、Qdrant、Elasticsearch、Embedding 客户端管理
 │   ├── conf/             # 配置 dataclass 与配置加载工具
-│   ├── core/             # 日志、request_id 上下文等通用能力
+│   ├── core/             # 日志、request_id 上下文、SQL 防护等通用能力
 │   ├── entities/         # 更贴近业务语义的数据对象
 │   ├── models/           # SQLAlchemy ORM 模型
 │   ├── prompt/           # Prompt 加载工具
 │   ├── repositories/     # MySQL、Qdrant、Elasticsearch 数据访问层
-│   ├── scripts/          # 元数据知识库构建脚本
-│   └── services/         # 元数据构建服务和问数查询服务
+│   ├── scripts/          # 元数据构建、fixtures 生成、评测、生产初始化等脚本
+│   └── services/         # 元数据构建、问数查询和数据导入服务
 ├── conf/                 # app_config.yaml、meta_config.yaml
-├── docker/               # Docker Compose、MySQL 初始化 SQL、ES 插件、Embedding 挂载目录
-├── docs/images/          # README 引用的架构图与界面截图
-├── examples/             # 独立可运行的小示例（如 Qdrant 快速入门）
+├── docker/               # Docker Compose（开发/生产）、MySQL 初始化 SQL、Caddy 配置、Embedding 挂载目录
+├── docs/                 # README 引用的架构图、界面截图与设计文档
+├── evals/                # NL2SQL 评测用例（nl2sql_cases.jsonl）与报告输出
 ├── frontend/             # React + Vite + Tailwind CSS 前端项目
 ├── prompts/              # SQL 生成、修正、过滤等 Prompt 模板
+├── tests/                # pytest 单元测试（SQL 防护、检索、导入、会话等）
 ├── .env.example          # 环境变量模板（大模型 Key 与数据库连接）
 ├── main.py               # FastAPI 应用入口
+├── run_server.py         # 本地开发启动器（Windows 事件循环适配）
 └── pyproject.toml        # Python 项目依赖与工具配置
 ```
 
@@ -156,11 +165,11 @@ qi-bao-nl2sql-agent/
 
 | 依赖 | 版本要求 | 说明 |
 | --- | --- | --- |
-| Python | `>= 3.12` | 开发与验证环境为 3.14.3 |
+| Python | `>= 3.12` | 开发环境为 3.14 |
 | uv | 最新稳定版 | Python 依赖管理 |
-| Docker + Compose | 支持 `compose` 子命令 | 运行 MySQL / Elasticsearch / Qdrant / TEI |
+| Docker + Compose | 支持 `compose` 子命令 | 运行 MySQL / PostgreSQL / Elasticsearch / Qdrant / TEI |
 | Node.js | `>= 18` | 前端构建 |
-| pnpm | `>= 9` | 前端依赖管理（无 pnpm 时可用 npm 代替） |
+| pnpm | `>= 10`（`corepack enable` 可直接启用） | 前端依赖管理，版本由 `package.json` 的 `packageManager` 锁定 |
 
 > 首次启动需要拉取约 1.5 GB 镜像，并额外下载 1.3 GB 嵌入模型，请预留磁盘空间与下载时间。
 
@@ -194,20 +203,37 @@ LLM_API_KEY=your_real_api_key
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `LLM_API_KEY` | 无 | 大模型 API Key，必填 |
-| `API_KEY` | 空 | `/api/query` 接口鉴权 Key，留空关闭鉴权（仅限本地）；生产必须设置 |
+| `APP_ENV` | `dev` | 运行环境；`prod` 下缺 `JWT_SECRET` 会拒绝启动 |
+| `JWT_SECRET` | 空 | JWT 签名密钥；dev 未配置时用随机临时密钥（重启即失效），生产必须显式配置 |
 | `DB_HOST` | `localhost` | 后端连接 MySQL 的主机 |
-| `DB_PORT` | `3306` | 后端连接端口，同时作为容器端口映射 |
-| `DB_USER` | `shopkeeper` | 应用数据库账号 |
+| `DB_PORT` | `3306` | 后端连接端口，同时作为容器端口映射；宿主 3306 被本机 MySQL 占用时改为 `13306` 等 |
+| `DB_USER` | `shopkeeper` | 应用数据库账号（须具备 meta/dw 的读写权限，导入功能依赖） |
 | `DB_PASSWORD` | `change_me_local_only` | 应用数据库口令 |
 | `MYSQL_ROOT_PASSWORD` | `change_me_root` | 容器 root 口令，仅容器初始化使用 |
+| `DW_DB_USER` / `DW_DB_PASSWORD` | 空 | 数仓只读账号（仅 `SELECT`），未配置时回退 `DB_USER` |
+| `DW_WRITE_DB_USER` / `DW_WRITE_DB_PASSWORD` | 空 | 数据导入专用写账号，未配置时回退 `DB_USER` |
+| `DW_ANALYST_DB_USER` / `DW_ANALYST_DB_PASSWORD` | `dw_analyst` | analyst 角色专用连接（指向脱敏视图 schema `dw_analyst`） |
+| `CHECKPOINT_DB_URL` | 空 | LangGraph 会话持久化连接串；为空时回退进程内 `InMemorySaver`（重启即丢） |
+| `QDRANT_HOST` / `QDRANT_PORT` | `localhost` / `6333` | Qdrant 连接地址 |
+| `ES_HOST` / `ES_PORT` / `ES_INDEX_NAME` | `localhost` / `9200` / `value_index` | Elasticsearch 连接地址与索引名 |
+| `EMBEDDING_HOST` / `EMBEDDING_PORT` | `localhost` / `8081` | TEI 嵌入服务地址 |
+| `CORS_ORIGINS` | 空 | 前后端跨域部署时声明允许的前端来源（逗号分隔），同域/代理部署无需配置 |
 
 > 以上默认口令仅用于本地开发环境，请勿用于公网或生产部署。
+
+如需启用多轮会话持久化（推荐，本地开发也建议配置），在 `.env` 中加入：
+
+```bash
+CHECKPOINT_DB_URL=postgresql://langgraph:langgraph_ckpt@localhost:15432/langgraph
+```
+
+账号口令对应 `docker/docker-compose.yaml` 中 Postgres 服务的默认值，可用 `CHECKPOINT_DB_PASSWORD` 覆盖。
 
 默认对接硅基流动，配置位于 `conf/app_config.yaml`：
 
 ```yaml
 llm:
-  model_name: zai-org/GLM-5.3
+  model_name: zai-org/GLM-5.3-Flash
   api_key: ${oc.env:LLM_API_KEY}
   base_url: https://api.siliconflow.cn/v1
 ```
@@ -240,7 +266,7 @@ uv run hf download BAAI/bge-large-zh-v1.5 --local-dir docker/embedding/bge-large
 ### 6. 启动 Docker 基础服务
 
 ```bash
-docker compose -f docker/docker-compose.yaml --env-file .env up -d --build
+docker compose -f docker/docker-compose.yaml --env-file .env up -d
 ```
 
 > `--env-file .env` 不可省略。Compose 的 project directory 是 `docker/`，默认只读 `docker/.env`；不加该参数时，端口与数据库账号会回落到默认值，与 `.env` 里的配置不一致。
@@ -249,20 +275,21 @@ docker compose -f docker/docker-compose.yaml --env-file .env up -d --build
 
 | 服务          | 宿主端口 | 说明 |
 | ------------- | -------- | ---- |
-| MySQL         | `3306`   | 可用 `DB_PORT` 覆盖 |
+| MySQL         | `3306`   | 可用 `DB_PORT` 覆盖（本机 3306 被占用时建议 `13306`） |
+| PostgreSQL    | `15432`  | LangGraph 会话持久化（AsyncPostgresSaver） |
 | Elasticsearch | `9200`   | 单节点，关闭安全认证 |
 | Kibana        | `5601`   | 可选，用于查看索引 |
 | Qdrant        | `6333`   | HTTP，`6334` 为 gRPC |
 | Embedding     | `8081`   | TEI，CPU 模式 |
 
-`docker/mysql/meta.sql` 与 `dw.sql` 只在 **MySQL 数据卷为空时**执行。若复用了旧数据卷，初始化会被跳过，`meta` 库可能不存在，表现为第 7 步构建时报错。此时先清理数据卷再重建：
+`docker/mysql/` 下的初始化 SQL（`meta.sql`、`dw.sql`、`dw_roles.sql`、`ops.sql`）只在 **MySQL 数据卷为空时**执行。若复用了旧数据卷，初始化会被跳过，`meta` 库可能不存在，表现为第 7 步构建时报错。此时先清理数据卷再重建：
 
 ```bash
 docker compose -f docker/docker-compose.yaml --env-file .env down -v
 docker compose -f docker/docker-compose.yaml --env-file .env up -d
 ```
 
-> `down -v` 会同时删除 MySQL、Elasticsearch、Qdrant 的数据卷，仅用于本地重置。
+> `down -v` 会同时删除 MySQL、PostgreSQL、Elasticsearch、Qdrant 的数据卷，仅用于本地重置。
 
 `embedding` 服务首次启动需要预热模型，CPU 环境下约 1~2 分钟。预热期间 `8081` 端口能建立 TCP 连接但不返回响应，属正常现象，不是服务挂死。确认就绪：
 
@@ -272,7 +299,20 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8081/health
 
 返回 `200` 后再继续下一步。
 
-### 7. 构建元数据知识库
+### 7. 初始化认证与构建元数据知识库
+
+先初始化认证与数仓角色（幂等脚本，可重复执行）：
+
+```bash
+uv run python -m app.scripts.init_prod_auth
+```
+
+该脚本完成两件事：
+
+- 在 `meta` 库建 `app_user` 表并种子两个账号：`admin` / `analyst`（密码从环境变量 `AUTH_ADMIN_PASSWORD` / `AUTH_ANALYST_PASSWORD` 读取，默认 `admin123` / `analyst123`，仅限本地演示）。
+- 在 `dw` 库建 `dw_analyst` schema + 7 张脱敏视图与 `dw_analyst` 角色账号，analyst 连接只能看到脱敏视图，PII 列物理不存在。
+
+再构建元数据知识库：
 
 ```bash
 uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml
@@ -294,7 +334,7 @@ uv run python -m app.scripts.generate_dw_fixtures --apply
 
 应用后需要重建元数据知识库（上一条命令），新表/新指标才会进入召回索引。
 
-### 8. NL2SQL 评测回归
+### 8. NL2SQL 评测回归（可选）
 
 ```bash
 # 全量评测（61 条用例，走完整问数链路，含 LLM 调用，约 20~30 分钟）
@@ -308,27 +348,43 @@ uv run python -m app.scripts.run_eval --tags 退款,渠道
 
 # 调整并发度与报告目录
 uv run python -m app.scripts.run_eval --concurrency 3 --report-dir evals/reports
+
+# 只重跑上次报告中的 fail/error 用例
+uv run python -m app.scripts.run_eval --retry-report evals/reports/<报告文件>.json
 ```
 
-评测用例在 `evals/nl2sql_cases.jsonl`，每条包含自然语言问题、期望 SQL 与标签。运行器把 Agent 全链路生成的 SQL 执行结果与期望 SQL 现场执行结果做集合比较（列别名与行顺序不影响判定），输出通过率、失败样例与差异摘要，JSON 报告写入 `evals/reports/`。有失败时进程以非零码退出，可直接接入 CI 门禁。
+评测用例在 `evals/nl2sql_cases.jsonl`（61 条），每条包含自然语言问题、期望 SQL 与标签。运行器把 Agent 全链路生成的 SQL 执行结果与期望 SQL 现场执行结果做集合比较（列别名与行顺序不影响判定），输出通过率、失败样例与差异摘要，JSON 报告写入 `evals/reports/`。有失败时进程以非零码退出，可直接接入 CI 门禁。
 
 ### 9. 启动后端
 
 ```bash
-uv run fastapi dev main.py
+uv run python run_server.py
 ```
 
-后端接口：
+> Windows 下 uvicorn 默认使用 ProactorEventLoop，与 psycopg 异步模式（会话持久化依赖）不兼容，`run_server.py` 会注入 SelectorEventLoop 工厂；非 Windows 平台无此限制，生产环境直接用 `uvicorn main:app --workers 2` 启动（见 `Dockerfile`）。
 
-```text
-POST http://127.0.0.1:8000/api/query
-```
+后端启动后：
 
-请求示例：
+- 页面接口基址：`http://127.0.0.1:8000`
+- 无鉴权健康探针：`GET /healthz`
+
+主要接口一览（除 `/healthz` 与登录外均需 JWT）：
+
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/api/auth/login` | POST | 用户名密码换 JWT |
+| `/api/auth/refresh` | POST | 有效旧令牌换新令牌（滚动续期） |
+| `/api/auth/me` | GET | 当前登录用户信息 |
+| `/api/query` | POST | 自然语言问数，SSE 流式返回 |
+| `/api/dw/overview` | GET | 数仓各表行数与样例（数据总览弹窗） |
+| `/api/import/targets` / `/api/import/{target}` / `/api/import/logs` | GET / POST | CSV/XLSX 数据导入（仅 admin） |
+
+问数请求示例：
 
 ```json
 {
-    "query": "统计华北地区的销售总额"
+    "query": "统计华北地区的销售总额",
+    "thread_id": "可选，同一 thread_id 延续多轮对话"
 }
 ```
 
@@ -337,18 +393,19 @@ SSE 消息类型：
 | 类型       | 含义         |
 | ---------- | ------------ |
 | `progress` | 节点执行进度 |
-| `result`   | 最终查询结果 |
+| `result`   | 查询结果与实际执行的 SQL |
+| `summary`  | 自然语言结论 |
 | `error`    | 全局异常消息 |
 
 ### 10. 启动前端
 
 ```bash
 cd frontend
-pnpm install
-pnpm dev
+corepack pnpm install
+corepack pnpm dev
 ```
 
-页面地址：`http://127.0.0.1:5173`。
+页面地址：`http://127.0.0.1:5173`，使用种子账号登录（默认 `admin` / `admin123` 或 `analyst` / `analyst123`）。
 
 前端通过 Vite 代理把 `/api` 转发到后端，默认目标为 `http://127.0.0.1:8000`。若后端换了端口（例如 8000 被其他服务占用后改用 8001），修改前端环境变量：
 
@@ -361,7 +418,38 @@ cp .env.example .env
 VITE_DEV_PROXY_TARGET=http://127.0.0.1:8001
 ```
 
-> 前端以 pnpm 为唯一包管理器（`package.json` 已声明 `packageManager`）。混用 npm 会额外生成 `package-lock.json`，与 `pnpm-lock.yaml` 冲突。
+> 前端以 pnpm 为唯一包管理器（`package.json` 已声明 `packageManager` 为 pnpm 10）。混用 npm 会额外生成 `package-lock.json`，与 `pnpm-lock.yaml` 冲突。
+
+## 🌐 生产部署（可选）
+
+本地验证通过后，仓库提供一套容器化生产方案：
+
+```bash
+# 1. 构建前端静态产物
+cd frontend && corepack pnpm build
+
+# 2. 在 .env 中配置生产必填项：APP_ENV=prod、JWT_SECRET、CHECKPOINT_DB_URL、
+#    数据库与 LLM 的生产口令，可选 SITE_ADDRESS（生产域名）
+
+# 3. 启动生产栈（backend + caddy 叠加在基础服务之上）
+cd docker
+docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
+```
+
+该方案的行为：
+
+- `backend` 服务基于根目录 `Dockerfile`（Python 3.12-slim + uv），以 `uvicorn --workers 2` 多进程启动，`/healthz` 作容器 healthcheck。
+- `caddy` 负责 TLS 终止、前端静态托管（`frontend/dist`）与 `/api` 反代；`SITE_ADDRESS` 填生产域名时自动申请 Let's Encrypt 证书，填 `localhost` 时自动自签。
+- MySQL / PostgreSQL / Elasticsearch / Qdrant / Embedding 的端口全部收敛到 `127.0.0.1`，不对局域网暴露。
+
+此外，前端也支持部署到 Cloudflare Workers（`frontend/wrangler.jsonc` + `worker/bridge.ts`，静态资源 + WebSocket 桥接本地后端），适用于后端留在本机、前端上公网的场景：
+
+```bash
+cd frontend
+npx wrangler deploy
+# 本地后端通过桥接客户端连到 Worker：
+uv run python app/scripts/cf_bridge_client.py wss://<你的 Worker 域名>/ws
+```
 
 <a id="faq"></a>
 
@@ -376,34 +464,40 @@ VITE_DEV_PROXY_TARGET=http://127.0.0.1:8001
 | LLM 调用返回 `Model disabled` | 配置的模型已被上游下线 | 用 `GET /v1/models` 查可用模型，修改 `model_name` |
 | `uv sync` 长时间无进展 | 环境变量 `HTTP_PROXY` 劫持了下载 | 清除代理变量后重试，或改用国内镜像源 |
 | 问数结果为空或字段选错 | 元数据知识库未构建 | 执行第 7 步，并确认 MySQL、Qdrant、Elasticsearch 三处均有数据 |
+| 登录后 analyst 问数报错 | 未执行 `init_prod_auth`，`dw_analyst` schema 不存在 | 执行 `uv run python -m app.scripts.init_prod_auth`（幂等） |
+| 多轮追问在重启后丢失上下文 | 未配置 `CHECKPOINT_DB_URL`，回退到进程内 `InMemorySaver` | 按第 4 步配置 Postgres 连接串并确认 `postgres` 容器在运行 |
 
 ## 🚧 能力边界
 
-本项目聚焦智能问数链路本身，不刻意覆盖生产治理能力，例如：
+本项目聚焦智能问数链路本身，生产治理能力仅覆盖其中已实现的部分，以下能力仍未包含：
 
-- 用户登录、角色权限和数据权限控制
 - 多租户隔离
 - 查询缓存、限流和性能治理
-- 系统化评测集与自动化回归评测
 - 监控告警、链路追踪平台和灰度发布
-- 跨进程的会话持久化：多轮记忆使用进程内 `InMemorySaver`，服务重启后历史丢失
+- 分布式横向扩展（会话持久化依赖单实例 Postgres）
 
-多轮问数已实现：前端每个会话持有 `thread_id`，后端用 LangGraph checkpointer 按 `thread_id` 延续对话历史；追问（如"那华东呢"）由 `rewrite_query` 节点结合最近几轮历史改写成独立问题后再进入检索与生成链路，首轮不产生额外开销。跨进程/跨实例的会话持久化可替换为 `AsyncPostgresSaver` 等实现。
+已实现的部分：
 
-这些能力属于明确的后续演进方向。本项目刻意把范围收在「检索 → 推理 → SQL 生成与校验 → 流式返回」这条主链路上：把每一层的职责划分清楚、把链路真正跑通并可验证，为后续接入企业级能力留出清晰边界。
+- 用户登录、角色权限（JWT + admin/analyst 双角色）与数据脱敏（analyst 走 `dw_analyst` 脱敏视图）
+- 跨进程的会话持久化（Postgres checkpointer，配置 `CHECKPOINT_DB_URL` 即启用）
+- 自动化评测回归（61 条用例 + JSON 报告 + 非零退出码）
+
+本项目刻意把范围收在「检索 → 推理 → SQL 生成与校验 → 流式返回」这条主链路上，并在此基础上补齐登录权限、会话记忆与评测回归：把每一层的职责划分清楚、把链路真正跑通并可验证，为后续接入更多企业级能力留出清晰边界。
 
 ## ⚠️ 安全提示
 
 本项目会执行大模型生成的 SQL。链路已内置多层防护，但仍需正确的部署姿势配合：
 
+- **认证主门禁**：所有业务接口统一走 JWT 登录（`/api/auth/login` 签发，默认 24h 有效，支持滚动续期），除登录与 `/healthz` 外的所有接口都要求携带有效令牌。
 - **SQL 只读白名单**：执行与校验前经 `app/core/sql_guard.py` 静态校验，仅放行单条 SELECT（含 UNION/CTE），拒绝写操作、多语句、注释、`INTO OUTFILE` 与危险函数（`sleep`/`benchmark` 等）。
 - **执行边界**：SQL 执行带超时（默认 15s）与最大返回行数（默认 500），配置见 `conf/app_config.yaml` 的 `sql` 段。
 - **修正闭环**：校验失败最多自动修正 2 次后进入兜底节点，以结构化错误收尾，不会无限重试。
-- **接口鉴权**：设置 `API_KEY` 环境变量后，`/api/query` 要求请求头 `X-API-Key`；前端在 `frontend/.env` 的 `VITE_API_KEY` 中配置同一值。留空表示关闭鉴权，仅限本地开发。
-- **纵深防御（已内置）**：后端连接 `dw` 库默认走只读账号（`DW_DB_USER`/`DW_DB_PASSWORD`，仅 `GRANT SELECT`），即使上游防线全部失守，数据库层也拒绝任何写操作；未配置时回退到通用账号 `DB_USER`。
+- **纵深防御**：后端连接 `dw` 库默认走只读账号（`DW_DB_USER`/`DW_DB_PASSWORD`，仅 `GRANT SELECT`），即使上游防线全部失守，数据库层也拒绝任何写操作；未配置时回退到通用账号 `DB_USER`。数据导入走独立的写账号（`DW_WRITE_DB_USER`），与问数只读链路隔离。
+- **数据脱敏**：`analyst` 角色通过 `dw_analyst` schema 下的同名视图访问数仓，客户姓名等 PII 列在视图层被脱敏或剔除，LLM 生成的 SQL 无需任何改动。
+- **审计日志**：登录成功/失败、问数执行等关键动作写入审计日志；登录失败统一返回同一句 401 文案，防用户名枚举。
 
-- 数据库默认绑定本地端口，公网部署需自行加 TLS 与网络访问控制。
-- 默认口令为公开的占位值，请勿用于任何可被外部访问的环境。
+- 数据库默认绑定本地端口，公网部署请使用生产栈（中间件端口收敛至 `127.0.0.1`，Caddy 提供 TLS），或自行加 TLS 与网络访问控制。
+- 种子账号默认口令（`admin123` / `analyst123`）与 `.env` 中的默认口令均为公开占位值，请勿用于任何可被外部访问的环境。
 
 <a id="license"></a>
 
