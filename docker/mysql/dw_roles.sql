@@ -9,5 +9,5 @@ CREATE OR REPLACE VIEW dw_analyst.fact_order AS SELECT * FROM dw.fact_order;
 CREATE OR REPLACE VIEW dw_analyst.fact_refund AS SELECT * FROM dw.fact_refund;
 CREATE USER IF NOT EXISTS 'dw_analyst'@'%' IDENTIFIED BY 'b37a1c5f8d2e4690a6c3f1b85d7e2a94';
 ALTER USER 'dw_analyst'@'%' IDENTIFIED BY 'b37a1c5f8d2e4690a6c3f1b85d7e2a94';
-GRANT SELECT ON dw_analyst.* TO 'dw_analyst'@'%';
+GRANT SELECT, SHOW VIEW ON dw_analyst.* TO 'dw_analyst'@'%';
 FLUSH PRIVILEGES;
