@@ -12,6 +12,7 @@
 
 import json
 import time
+from datetime import date
 
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
@@ -21,11 +22,16 @@ from app.agent.state import DataAgentState
 from app.clients.embedding_cache import CachedEmbeddingClient
 from app.core.context import request_id_ctx_var
 from app.core.log import logger
+from app.core.model_usage import ModelUsage
+from app.core.query_cache import TurnCache, query_result_cache
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
+from app.repositories.qdrant.sql_example_qdrant_repository import (
+    SQLExampleQdrantRepository,
+)
 
 
 class QueryService:
@@ -40,6 +46,8 @@ class QueryService:
         metric_qdrant_repository: MetricQdrantRepository,
         value_es_repository: ValueESRepository,
         explain_dw_repository: DWMySQLRepository | None = None,
+        sql_example_qdrant_repository: SQLExampleQdrantRepository | None = None,
+        graph=None,
     ):
         # MySQL 仓储分别负责元数据补全和真实数仓环境信息读取
         self.meta_mysql_repository = meta_mysql_repository
@@ -53,8 +61,9 @@ class QueryService:
         self.column_qdrant_repository = column_qdrant_repository
         self.metric_qdrant_repository = metric_qdrant_repository
         self.value_es_repository = value_es_repository
+        self.sql_example_qdrant_repository = sql_example_qdrant_repository
         # 编译后的 LangGraph 工作流（惰性单例，首次构造服务时编译）
-        self.graph = get_graph()
+        self.graph = graph if graph is not None else get_graph()
 
     def _build_context(self) -> DataAgentContext:
         """组装一次图执行需要的运行时上下文，SSE 流式与批量评测两条路径共用"""
@@ -66,9 +75,12 @@ class QueryService:
             meta_mysql_repository=self.meta_mysql_repository,
             dw_mysql_repository=self.dw_mysql_repository,
             explain_dw_repository=self.explain_dw_repository,
+            sql_example_qdrant_repository=self.sql_example_qdrant_repository,
         )
 
-    async def ask(self, query: str, thread_id: str) -> tuple[list[dict], dict]:
+    async def ask(
+        self, query: str, thread_id: str, *, callbacks=None
+    ) -> tuple[list[dict], dict]:
         """执行一次问数工作流，返回（全部进度事件, 最终 State）
 
         与 query() 走完全相同的图执行链路，区别在于返回形态：
@@ -87,7 +99,10 @@ class QueryService:
             async for mode, chunk in self.graph.astream(
                 input=state,
                 context=context,
-                config={"configurable": {"thread_id": thread_id}},
+                config={
+                    "configurable": {"thread_id": thread_id},
+                    "callbacks": callbacks or [],
+                },
                 stream_mode=["custom", "values"],
             ):
                 if mode == "custom":
@@ -99,32 +114,47 @@ class QueryService:
             events.append({"type": "error", "message": f"查询执行失败：{e}"})
         return events, final_state
 
-    async def query(self, query: str, thread_id: str = "default"):
+    async def query(
+        self,
+        query: str,
+        thread_id: str = "default",
+        role_scope: str = "default",
+    ):
         """执行一次问数工作流，并逐段产出 SSE 消息
 
         thread_id 决定多轮记忆的归属：同一 thread_id 的 chat_history
         由 checkpointer 跨轮延续，供追问改写节点结合历史理解指代。
+        role_scope 由接口按用户名和角色生成，首轮缓存按日期隔离。
         """
+
+        start_time = time.monotonic()
 
         # State 只放会被图节点读写和合并的业务数据，外部工具对象不塞进 State
         state = DataAgentState(query=query)
         # Context 保存本次图执行需要复用的外部依赖，节点通过 runtime.context 读取
         context = self._build_context()
 
-        # 记录起点时间，流结束后汇总本次问数的端到端耗时
-        start_time = time.monotonic()
+        cache = TurnCache(scope=f"{role_scope}:{date.today().isoformat()}")
+        context["turn_cache"] = cache
+        usage = ModelUsage()
+        collected_events: list[dict] = []
         try:
             # thread_id 经 configurable 传给 checkpointer，定位并续写该会话的状态
             # stream_mode="custom" 对应节点内部 writer(...) 写出的进度消息
             async for chunk in self.graph.astream(
                 input=state,
                 context=context,
-                config={"configurable": {"thread_id": thread_id}},
+                config={"configurable": {"thread_id": thread_id}, "callbacks": [usage]},
                 stream_mode="custom",
             ):
+                collected_events.append(chunk)
                 # SSE 要求每条消息以 data: 开头，并以两个换行符结束
                 # ensure_ascii=False 保留中文进度文案，default=str 兜底处理日期等非 JSON 类型
                 yield f"data: {json.dumps(chunk, ensure_ascii=False, default=str)}\n\n"
+            if cache.key is not None:
+                query_result_cache.set(
+                    cache.key, collected_events, role_scope=cache.scope
+                )
         except Exception as e:
             # 完整异常与堆栈留在服务端日志，配合 request_id 可以定位到具体节点
             logger.exception(f"问数链路异常终止：{e}")
@@ -139,4 +169,8 @@ class QueryService:
             yield f"data: {json.dumps(error, ensure_ascii=False, default=str)}\n\n"
         finally:
             elapsed_ms = int((time.monotonic() - start_time) * 1000)
-            logger.info(f"问数链路结束：thread_id={thread_id} 总耗时 {elapsed_ms}ms")
+            logger.info(
+                f"问数结束 elapsed_ms={elapsed_ms} llm_calls={usage.calls} "
+                f"reported_tokens={usage.tokens} calls_with_usage={usage.reported} "
+                f"embedding_hits={self.embedding_client.hits} embedding_misses={self.embedding_client.misses}"
+            )

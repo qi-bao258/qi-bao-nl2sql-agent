@@ -75,3 +75,8 @@ package-lock.json
 
 # Local Python version pin (developers choose their own, see requires-python)
 .python-version
+
+# Local evaluation output and generated Vite config
+/evals/reports/*.json
+/frontend/vite.config.js
+/frontend/vite.config.d.ts

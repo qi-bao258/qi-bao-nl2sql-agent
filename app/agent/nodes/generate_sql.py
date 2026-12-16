@@ -28,6 +28,8 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
         # 这些上下文都由前置节点准备完成，模型只在给定表 字段 指标口径范围内生成 SQL
         table_infos = state["table_infos"]
         metric_infos = state["metric_infos"]
+        table_relations = state.get("table_relations") or []
+        sql_examples = state.get("retrieved_sql_examples") or []
         date_info = state["date_info"]
         db_info = state["db_info"]
         query = state["query"]
@@ -37,6 +39,8 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
             input_variables=[
                 "table_infos",
                 "metric_infos",
+                "table_relations",
+                "sql_examples",
                 "date_info",
                 "db_info",
                 "query",
@@ -55,6 +59,16 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
                 "metric_infos": yaml.dump(
                     metric_infos, allow_unicode=True, sort_keys=False
                 ),
+                "table_relations": (
+                    yaml.dump(table_relations, allow_unicode=True, sort_keys=False)
+                    if table_relations
+                    else "无"
+                ),
+                "sql_examples": (
+                    yaml.dump(sql_examples, allow_unicode=True, sort_keys=False)
+                    if sql_examples
+                    else "无"
+                ),
                 "date_info": yaml.dump(date_info, allow_unicode=True, sort_keys=False),
                 "db_info": yaml.dump(db_info, allow_unicode=True, sort_keys=False),
                 "query": query,
@@ -62,7 +76,7 @@ async def generate_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]
         )
         logger.info(f"生成的SQL：{result}")
         writer({"type": "progress", "step": step, "status": "success"})
-        return {"sql": result}
+        return {"sql": result, "original_sql": result}
 
     except Exception as e:
         logger.error(f"{step} failed: {e}")

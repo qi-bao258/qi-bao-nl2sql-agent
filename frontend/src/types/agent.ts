@@ -12,6 +12,7 @@ export type ProgressEvent = {
 
 export type ResultEvent = {
   type: "result";
+  atLimit?: boolean;
   data: unknown;
   // 实际执行的 SQL（run_sql 节点附带），供前端「查看SQL」展示
   sql?: string;
@@ -27,7 +28,39 @@ export type SummaryEvent = {
   text: string;
 };
 
-export type AgentEvent = ProgressEvent | ResultEvent | ErrorEvent | SummaryEvent;
+export type ChartType = "bar" | "line" | "pie";
+
+export type ChartDatum = {
+  label: string;
+  value: number;
+};
+
+export type ChartSpec = {
+  chartType: ChartType;
+  allowPie?: boolean;
+  xKey: string;
+  yKey: string;
+  title: string;
+  data: ChartDatum[];
+};
+
+export type ChartEvent = {
+  type: "chart";
+  spec: ChartSpec;
+};
+
+export type SuggestionsEvent = {
+  type: "suggestions";
+  items: string[];
+};
+
+export type AgentEvent =
+  | ProgressEvent
+  | ResultEvent
+  | ErrorEvent
+  | SummaryEvent
+  | ChartEvent
+  | SuggestionsEvent;
 
 export type StepState = {
   step: string;
@@ -47,5 +80,11 @@ export type ChatMessage = {
   sql?: string;
   // 后端结果解释节点生成的自然语言结论
   summary?: string;
+  // 后端推荐的可视化图表规格
+  chart?: ChartSpec;
+  // 推荐追问建议
+  suggestions?: string[];
+  // 用户反馈（点赞/点踩）
+  feedback?: "up" | "down";
   error?: string;
 };

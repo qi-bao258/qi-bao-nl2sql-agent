@@ -58,6 +58,7 @@ es:
 
 llm:
   model_name: zai-org/GLM-5.3-Flash
+  fast_model: ${oc.env:LLM_FAST_MODEL,""}  # 留空时复用主模型
   api_key: ${oc.env:LLM_API_KEY}
   base_url: https://api.siliconflow.cn/v1
   # 单次 LLM 请求超时与自动重试，防止下游无响应挂住整条链路
@@ -74,6 +75,8 @@ sql:
   max_correct_attempts: 2
   # 结果解释节点最多喂给 LLM 的行数（大结果集只取前 N 行做解读）
   explain_max_rows: 10
+  # EXPLAIN 预估扫描行数上限（0 表示不限制），拦截全表扫描或高成本慢查询
+  max_explain_rows: 500000
 
 api:
   # API Key 为空表示未开启鉴权，仅限本地开发使用；生产必须设置 API_KEY
@@ -94,3 +97,10 @@ checkpoint:
 memory:
   # 多轮改写时最多携带的对话轮数
   history_max_turns: 5
+
+query_cache:
+  # 高频问数语义/精确缓存，按角色隔离，数据导入成功后自动失效
+  enabled: true
+  ttl_seconds: 300
+  max_size: 256
+  similarity_threshold: 1.0  # 仅精确匹配

@@ -14,6 +14,7 @@ from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
 from app.agent.state import DataAgentState
+from app.conf.app_config import app_config
 from app.core.log import logger
 
 
@@ -39,7 +40,14 @@ async def run_sql(state: DataAgentState, runtime: Runtime[DataAgentContext]):
         writer({"type": "progress", "step": step, "status": "success"})
         # 把实际执行的 SQL 随结果事件下发：前端「查看SQL」直接展示这条语句，
         # 免去用户翻后端日志的麻烦；correct_sql 修正过的场景尤其重要
-        writer({"type": "result", "data": result, "sql": sql})
+        writer(
+            {
+                "type": "result",
+                "data": result,
+                "sql": sql,
+                "atLimit": len(result) >= app_config.sql.max_rows,
+            }
+        )
 
         # 成功的问答写入对话历史，由 checkpointer 按 thread_id 持久化，
         # 供下一轮追问改写使用；assistant 内容只存 SQL 和结果摘要，

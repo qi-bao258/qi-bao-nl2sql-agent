@@ -10,6 +10,7 @@ Embedding 结果缓存
 挡在链路入口，失败路径不缓存（异常不写入缓存，下次照常重试）。
 """
 
+import asyncio
 from collections import OrderedDict
 
 
@@ -25,6 +26,7 @@ class CachedEmbeddingClient:
         self._maxsize = maxsize
         self._cache: OrderedDict[str, list[float]] = OrderedDict()
         # 命中/未命中计数暴露给观测侧，验证缓存是否真的生效
+        self._pending: dict[str, asyncio.Task] = {}
         self.hits = 0
         self.misses = 0
 
@@ -36,6 +38,22 @@ class CachedEmbeddingClient:
             self.hits += 1
             return cached
 
+        # 同一请求的字段和指标分支会同时查相同关键词，合并进行中的请求。
+        pending = self._pending.get(text)
+        if pending is None:
+            pending = asyncio.create_task(self._embed(text))
+            self._pending[text] = pending
+            pending.add_done_callback(lambda task: self._finish(text, task))
+        else:
+            self.hits += 1
+        return await asyncio.shield(pending)
+
+    def _finish(self, text: str, task: asyncio.Task) -> None:
+        self._pending.pop(text, None)
+        if not task.cancelled():
+            task.exception()  # 所有等待者取消时也回收异常
+
+    async def _embed(self, text: str) -> list[float]:
         self.misses += 1
         vector = await self._client.aembed_query(text)
         self._cache[text] = vector

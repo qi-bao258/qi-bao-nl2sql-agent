@@ -12,16 +12,14 @@
 
 import asyncio
 
-from langchain_core.output_parsers import JsonOutputParser
-from langchain_core.prompts import PromptTemplate
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
-from app.agent.llm import llm
+from app.agent.llm import fast_llm as llm
+from app.agent.retrieval import retrieval_terms
 from app.agent.state import DataAgentState
 from app.core.log import logger
 from app.entities.value_info import ValueInfo
-from app.prompt.prompt_loader import load_prompt
 
 
 async def recall_value(state: DataAgentState, runtime: Runtime[DataAgentContext]):
@@ -38,21 +36,7 @@ async def recall_value(state: DataAgentState, runtime: Runtime[DataAgentContext]
         # 字段取值更关注真实文本命中，因此这里走 Elasticsearch，而不是向量检索
         value_es_repository = runtime.context["value_es_repository"]
 
-        # 用 LLM 把用户问法扩展成“可能出现在字段值里的词”
-        # 例如“华北地区”可以补充出“华北”，避免 SQL 条件值和真实存储值不一致
-        prompt = PromptTemplate(
-            template=load_prompt("extend_keywords_for_value_recall"),
-            input_variables=["query"],
-        )
-        # 字段值扩展 prompt 要求只输出 JSON 数组，解析后 result 就是 list[str]
-        output_parser = JsonOutputParser()
-        # LCEL 管道：填充提示词 -> 调用模型 -> 解析 JSON
-        chain = prompt | llm | output_parser
-
-        result = await chain.ainvoke({"query": query})
-
-        # 通用关键词和字段值扩展词一起检索 ES，尽量提高真实取值召回率
-        keywords = set(keywords + result)
+        keywords = await retrieval_terms(query, keywords, "value", llm)
 
         # 全部关键词并发检索 ES；单点失败以子任务级错误隔离
         results = await asyncio.gather(

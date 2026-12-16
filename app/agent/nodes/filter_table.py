@@ -11,7 +11,8 @@ from langchain_core.prompts import PromptTemplate
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
-from app.agent.llm import llm
+from app.agent.llm import fast_llm as llm
+from app.agent.metrics import matching_metrics, needs_order_bridge, requested_dimensions
 from app.agent.state import DataAgentState, TableInfoState
 from app.core.log import logger
 from app.prompt.prompt_loader import load_prompt
@@ -50,18 +51,29 @@ async def filter_table(state: DataAgentState, runtime: Runtime[DataAgentContext]
                 ),
             }
         )
+        if not isinstance(result, dict) or not all(
+            isinstance(cols, list) for cols in result.values()
+        ):
+            raise ValueError("表筛选结果需要映射到字段列表")
         # 模型只负责选择，程序根据选择结果从原始 TableInfoState 中裁剪，避免模型重写复杂结构出错
         # 主外键字段无条件保留，保证多表查询的 Join 路径不被裁断
         filtered_table_infos: list[TableInfoState] = []
+        required = {col for m in matching_metrics(query) for col in m.relevant_columns}
+        required.update(requested_dimensions(query))
+        selected = set(result) | {key.split(".")[0] for key in required}
+        if needs_order_bridge(selected):
+            required.add("fact_order.order_id")
         for table_info in table_infos:
-            if table_info["name"] in result:
-                table_info["columns"] = [
+            name = table_info["name"]
+            if name in result or any(col.startswith(name + ".") for col in required):
+                columns = [
                     column_info
                     for column_info in table_info["columns"]
-                    if column_info["name"] in result[table_info["name"]]
+                    if column_info["name"] in result.get(name, [])
+                    or f"{name}.{column_info['name']}" in required
                     or column_info.get("role") in _KEY_ROLES
                 ]
-                filtered_table_infos.append(table_info)
+                filtered_table_infos.append({**table_info, "columns": columns})
 
         logger.info(
             f"过滤后的表信息：{[filtered_table_info['name'] for filtered_table_info in filtered_table_infos]}"

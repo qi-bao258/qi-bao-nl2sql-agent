@@ -6,6 +6,7 @@
 """
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
@@ -52,3 +53,14 @@ class QuerySchema(BaseModel):
         if not re.fullmatch(_THREAD_ID_PATTERN, value or ""):
             raise ValueError("thread_id 只能包含 1 到 64 位的字母 数字 下划线和连字符")
         return value
+
+
+class FeedbackSchema(BaseModel):
+    """`/api/feedback` 请求体，收集用户对问数结果的点赞/点踩反馈"""
+
+    thread_id: str = "default"
+    message_id: str
+    rating: Literal["up", "down"]
+    query: str = ""
+    sql: str | None = None
+    comment: str | None = None

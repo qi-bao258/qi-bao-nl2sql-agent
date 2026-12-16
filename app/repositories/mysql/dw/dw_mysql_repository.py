@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.conf.app_config import app_config
 from app.core.log import logger
-from app.core.sql_guard import SQLGuardError, guard_select_sql
+from app.core.sql_guard import SQLGuardError, check_explain_plan, guard_select_sql
 
 
 class DWMySQLRepository:
@@ -62,10 +62,14 @@ class DWMySQLRepository:
 
         # guard 失败抛 SQLGuardError，由 validate_sql 节点捕获后写入 state["error"]
         guard_select_sql(sql)
-        sql = f"explain {sql}"
-        await asyncio.wait_for(
-            self.session.execute(text(sql)),
+        explain_sql = f"explain {sql}"
+        result = await asyncio.wait_for(
+            self.session.execute(text(explain_sql)),
             timeout=app_config.sql.query_timeout,
+        )
+        explain_rows = [dict(row) for row in result.mappings().fetchall()]
+        check_explain_plan(
+            explain_rows, max_scan_rows=app_config.sql.max_explain_rows
         )
 
     async def run(self, sql: str) -> list[dict]:
@@ -89,7 +93,11 @@ class DWMySQLRepository:
                 _execute(), timeout=app_config.sql.query_timeout
             )
         except asyncio.TimeoutError:
-            # 超时后当前 session 上的语句可能仍在数据库执行，记录便于排查慢查询
+            # 超时后显式回滚当前会话状态，避免脏连接回池
+            try:
+                await self.session.rollback()
+            except Exception:
+                pass
             logger.error(f"SQL 执行超过 {app_config.sql.query_timeout}s 被中止")
             raise SQLGuardError(
                 f"SQL 执行超过 {app_config.sql.query_timeout} 秒，"

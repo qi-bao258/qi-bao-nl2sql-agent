@@ -14,12 +14,14 @@
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
+from app.agent.metrics import needs_order_bridge, requested_dimensions
 from app.agent.state import (
     ColumnInfoState,
     DataAgentState,
     MetricInfoState,
     TableInfoState,
 )
+from app.conf.meta_config import load_meta_config
 from app.core.log import logger
 from app.entities.column_info import ColumnInfo
 from app.entities.metric_info import MetricInfo
@@ -66,6 +68,11 @@ async def merge_retrieved_info(
             if retrieved_value_info.column_id not in retrieved_column_infos_map:
                 missing_column_ids.add(retrieved_value_info.column_id)
 
+        dimensions = requested_dimensions(state.get("query", ""))
+        candidate_tables = {key.split(".")[0] for key in set(retrieved_column_infos_map) | missing_column_ids | dimensions}
+        if needs_order_bridge(candidate_tables):
+            dimensions.add("fact_order.order_id")
+        missing_column_ids.update(dimensions - retrieved_column_infos_map.keys())
         batch_columns: dict[str, ColumnInfo] = (
             await meta_mysql_repository.get_column_infos_by_ids(
                 list(missing_column_ids)
@@ -73,6 +80,10 @@ async def merge_retrieved_info(
             if missing_column_ids
             else {}
         )
+
+        for key in sorted(dimensions):
+            if key in batch_columns:
+                retrieved_column_infos_map[key] = batch_columns[key]
 
         # 3. 补齐指标依赖字段（保留原语义：缺失 id 跳过并留痕，不让 None 进上下文）
         for retrieved_metric_info in retrieved_metric_infos:
@@ -163,16 +174,33 @@ async def merge_retrieved_info(
             table_infos.append(table_info_state)
 
         # 8. 生成指标上下文
-        # 指标上下文保留名称 描述 别名和依赖字段，足够让模型理解业务口径。
-        metric_infos: list[MetricInfoState] = [
-            MetricInfoState(
+        # 指标上下文保留名称 描述 别名、依赖字段，并从结构化语义配置补齐标准公式与默认过滤条件。
+        meta_cfg = load_meta_config()
+        metric_cfg_map = {
+            m.name: m for m in (meta_cfg.metrics or [])
+        }
+        metric_infos: list[MetricInfoState] = []
+        for retrieved_metric_info in retrieved_metric_infos:
+            cfg_metric = metric_cfg_map.get(retrieved_metric_info.name)
+            sql_expr = (
+                getattr(retrieved_metric_info, "sql_expr", "")
+                or (cfg_metric.sql_expr if cfg_metric else "")
+            )
+            default_filters = (
+                getattr(retrieved_metric_info, "default_filters", None)
+                or (cfg_metric.default_filters if cfg_metric else [])
+            )
+            metric_state = MetricInfoState(
                 name=retrieved_metric_info.name,
                 description=retrieved_metric_info.description,
                 relevant_columns=retrieved_metric_info.relevant_columns,
                 alias=retrieved_metric_info.alias,
             )
-            for retrieved_metric_info in retrieved_metric_infos
-        ]
+            if sql_expr:
+                metric_state["sql_expr"] = sql_expr
+            if default_filters:
+                metric_state["default_filters"] = list(default_filters)
+            metric_infos.append(metric_state)
 
         logger.info(
             f"合并后的表信息：{[table_info['name'] for table_info in table_infos]}"

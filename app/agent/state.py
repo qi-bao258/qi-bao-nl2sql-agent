@@ -16,7 +16,7 @@ from app.entities.metric_info import MetricInfo
 from app.entities.value_info import ValueInfo
 
 
-class MetricInfoState(TypedDict):
+class MetricInfoState(TypedDict, total=False):
     """面向 SQL 生成提示词的指标信息"""
 
     name: str
@@ -24,6 +24,8 @@ class MetricInfoState(TypedDict):
     # 指标依赖的字段 id，用来提示模型不要脱离业务口径随意计算
     relevant_columns: list[str]
     alias: list[str]
+    sql_expr: str
+    default_filters: list[str]
 
 
 class ColumnInfoState(TypedDict):
@@ -66,16 +68,22 @@ class DataAgentState(TypedDict):
     """一次问数链路中的核心状态"""
 
     query: str  # 用户输入的查询
+    cache_hit: bool
+    intent: str  # 意图路由结果：query_data | meta_qa | clarify
+    intent_reason: str  # 意图判定或澄清引导说明
     keywords: list[str]  # 抽取的关键词
     retrieved_column_infos: list[ColumnInfo]  # 检索到的字段信息
     retrieved_metric_infos: list[MetricInfo]  # 检索到的指标信息
     retrieved_value_infos: list[ValueInfo]  # 检索到的取值信息
+    retrieved_sql_examples: list[dict]  # 检索到的标杆 Query-SQL Few-shot 示例
 
     table_infos: list[TableInfoState]  # 合并和补齐后的表结构上下文
     metric_infos: list[MetricInfoState]  # 合并后的指标上下文
+    table_relations: list[dict]  # 候选表间的关联路径与防膨胀约束
     date_info: DateInfoState  # 当前日期 星期和季度信息
     db_info: DBInfoState  # 数据库方言和版本信息
 
+    original_sql: str
     sql: str  # 生成或校正后的SQL
 
     # SQL 执行结果（行列表），供结果解释节点生成自然语言结论

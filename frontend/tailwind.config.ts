@@ -10,7 +10,6 @@ export default {
     extend: {
       fontFamily: {
         sans: [
-          '"LXGW WenKai Screen"',
           '"Noto Sans SC"',
           '"PingFang SC"',
           '"Microsoft YaHei"',
@@ -19,10 +18,10 @@ export default {
         mono: ['"JetBrains Mono"', '"SFMono-Regular"', "Consolas", "monospace"],
       },
       colors: {
-        parchment: "#f7f1e8",
-        ink: "#20201d",
+        parchment: "#f6f9f7",
+        ink: "#192e29",
         soot: "#2d2925",
-        moss: "#2f6b4f",
+        moss: "#176553",
         brass: "#b48638",
         tomato: "#d64e3a",
         mist: "#d8ddd2",

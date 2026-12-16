@@ -21,6 +21,7 @@ from app.core.log import logger
 
 # 校验失败报错的安全分类规则：按出现的关键特征归到用户可理解的失败原因
 _ERROR_CLASSIFICATIONS: list[tuple[str, str]] = [
+    (r"大区名称|重复统计|修正后丢失|跨年或未限定", "统计口径或筛选条件未通过校验"),
     (r"timeout|timed?\s?out", "查询超时"),
     (r"syntax|1064|parse", "生成的查询存在语法问题"),
     (r"unknown column", "引用了当前数据中不存在的字段"),

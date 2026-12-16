@@ -13,16 +13,14 @@
 
 import asyncio
 
-from langchain_core.output_parsers import JsonOutputParser
-from langchain_core.prompts import PromptTemplate
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
-from app.agent.llm import llm
+from app.agent.llm import fast_llm as llm
+from app.agent.retrieval import retrieval_terms
 from app.agent.state import DataAgentState
 from app.core.log import logger
 from app.entities.column_info import ColumnInfo
-from app.prompt.prompt_loader import load_prompt
 
 
 async def recall_column(state: DataAgentState, runtime: Runtime[DataAgentContext]):
@@ -40,20 +38,7 @@ async def recall_column(state: DataAgentState, runtime: Runtime[DataAgentContext
         column_qdrant_repository = runtime.context["column_qdrant_repository"]
         embedding_client = runtime.context["embedding_client"]
 
-        # 用 LLM 把用户问法扩展成“字段语义”列表，例如“销售总额”可扩展出“销售金额”
-        prompt = PromptTemplate(
-            template=load_prompt("extend_keywords_for_column_recall"),
-            input_variables=["query"],
-        )
-        # 提示词要求模型只输出 JSON 数组，解析后 result 就是 list[str]
-        output_parser = JsonOutputParser()
-        # LCEL 管道：填充提示词 -> 调用模型 -> 解析 JSON
-        chain = prompt | llm | output_parser
-
-        result = await chain.ainvoke({"query": query})
-
-        # 原始关键词和 LLM 扩展词一起参与召回；set 去重，避免重复请求同一关键词
-        keywords = set(keywords + result)
+        keywords = await retrieval_terms(query, keywords, "column", llm)
 
         async def _embed_and_search(keyword: str) -> list[ColumnInfo]:
             """单关键词的完整召回子任务：向量化后立刻查一次向量库"""

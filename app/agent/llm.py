@@ -8,20 +8,27 @@ from langchain.chat_models import init_chat_model
 
 from app.conf.app_config import app_config
 
+
 # 统一从配置读取模型三件套，节点只复用 llm，不重复初始化模型连接
-llm = init_chat_model(
-    model=app_config.llm.model_name,
-    # 硅基流动等服务兼容 OpenAI 协议时，可以使用 openai provider 接入
-    model_provider="openai",
-    base_url=app_config.llm.base_url,
-    api_key=app_config.llm.api_key,
-    # 字段扩展、SQL 生成更看重稳定性，所以这里关闭随机发散
-    temperature=0,
-    # 单次请求超时秒数，防止下游模型服务无响应挂住整条链路
-    timeout=app_config.llm.timeout,
-    # 网络/限流错误自动重试次数，SDK 内部带指数退避
-    max_retries=app_config.llm.max_retries,
-)
+def _model(name: str):
+    return init_chat_model(
+        model=name,
+        # 硅基流动等服务兼容 OpenAI 协议时，可以使用 openai provider 接入
+        model_provider="openai",
+        base_url=app_config.llm.base_url,
+        api_key=app_config.llm.api_key,
+        # 字段扩展、SQL 生成更看重稳定性，所以这里关闭随机发散
+        temperature=0,
+        # 单次请求超时秒数，防止下游模型服务无响应挂住整条链路
+        timeout=app_config.llm.timeout,
+        # 网络/限流错误自动重试次数，SDK 内部带指数退避
+        max_retries=app_config.llm.max_retries,
+    )
+
+
+llm = _model(app_config.llm.model_name)
+_fast = app_config.llm.fast_model.strip()
+fast_llm = _model(_fast) if _fast and _fast != app_config.llm.model_name else llm
 
 if __name__ == "__main__":
     # 本地快速验证 LLM 配置是否能正常调用

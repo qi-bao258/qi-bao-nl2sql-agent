@@ -6,7 +6,7 @@
 就可以按属性方式读取日志 MySQL Qdrant Embedding Elasticsearch 和 LLM 配置
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -89,6 +89,7 @@ class LLMConfig:
     timeout: float
     # 网络/限流类错误的自动重试次数，由 OpenAI SDK 内部实现指数退避
     max_retries: int
+    fast_model: str = ""
 
 
 @dataclass
@@ -103,6 +104,8 @@ class SqlConfig:
     max_correct_attempts: int
     # 结果解释节点最多喂给 LLM 的行数，控制解释阶段的 token 成本
     explain_max_rows: int
+    # EXPLAIN 预估扫描行数上限（0 表示不限制），防止全表扫描或笛卡尔积慢查询拖垮数仓
+    max_explain_rows: int = 500000
 
 
 @dataclass
@@ -136,6 +139,16 @@ class MemoryConfig:
 
 
 @dataclass
+class QueryCacheConfig:
+    """高频问数结果缓存配置"""
+
+    enabled: bool = True
+    ttl_seconds: int = 300
+    max_size: int = 256
+    similarity_threshold: float = 1.0
+
+
+@dataclass
 class AppConfig:
     """项目级总配置入口"""
 
@@ -154,6 +167,7 @@ class AppConfig:
     api: ApiConfig
     checkpoint: CheckpointConfig
     memory: MemoryConfig
+    query_cache: QueryCacheConfig = field(default_factory=QueryCacheConfig)
 
 
 # 从当前文件位置回到项目根目录，再定位到 conf/app_config.yaml

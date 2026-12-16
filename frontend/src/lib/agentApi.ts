@@ -159,6 +159,20 @@ export function fetchImportLogs(limit = 20): Promise<{ logs: ImportLogRecord[] }
   );
 }
 
+/** 提交问数结果点赞/点踩反馈 */
+export function submitFeedback(payload: {
+  thread_id: string;
+  message_id: string;
+  rating: "up" | "down";
+  query: string;
+  sql?: string;
+}): Promise<{ ok: boolean }> {
+  return requestJson<{ ok: boolean }>(`${API_BASE_URL}/api/feedback`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function streamQuery(query: string, options: QueryOptions & { threadId: string }) {
   const response = await fetch(`${API_BASE_URL}/api/query`, {
     method: "POST",
@@ -193,7 +207,7 @@ export async function streamQuery(query: string, options: QueryOptions & { threa
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
-    const chunks = buffer.split(/\n\n/);
+    const chunks = buffer.split(/\r?\n\r?\n/);
     buffer = chunks.pop() ?? "";
 
     for (const chunk of chunks) {

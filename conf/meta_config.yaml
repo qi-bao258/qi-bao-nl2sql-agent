@@ -230,26 +230,123 @@ metrics:
     description: 全称Gross Merchandise Value，表示所有订单的成交金额总和。
     relevant_columns:
       - fact_order.order_amount
-    alias: [成交总额, 订单总额]
+    alias: [成交总额, 订单总额, 销售额, 成交额, 销售总额]
+    sql_expr: "SUM(fact_order.order_amount)"
+    default_filters: []
   - name: AOV
-    description: 全称Average Order Value，表示所有订单的成交金额平均值。
+    description: 全称Average Order Value，表示平均每笔订单的成交金额（客单价）。
     relevant_columns:
-      - fact_order.order_quantity
-    alias: [平均单价, 平均订单金额]
+      - fact_order.order_amount
+      - fact_order.order_id
+    alias: [平均订单金额, 客单价, 平均每单金额]
+    sql_expr: "SUM(fact_order.order_amount) / NULLIF(COUNT(DISTINCT fact_order.order_id), 0)"
+    default_filters: []
   - name: 退款金额
-    description: 所有退款记录退还的金额总和，来自退款事实表。
+    description: 按退款发生日期 refund_date_id 统计退款金额，含以前期间订单的退款。明确指定下单时间时按订单日期筛选。
     relevant_columns:
       - fact_refund.refund_amount
     alias: [退款总额, 退货金额]
+    sql_expr: "SUM(fact_refund.refund_amount)"
+    default_filters: []
   - name: 退款率
-    description: 退款订单数量占全部订单数量的比例，计算时需要同时查询订单事实表和退款事实表。
+    description: 按下单日 date_id 选取订单，左连接退款，发生过退款的去重订单数除以全部去重订单数。含跨期及部分退款，无订单时返回 NULL。
     relevant_columns:
       - fact_refund.order_id
       - fact_order.order_id
     alias: [退货率, 退款比例]
+    sql_expr: "COUNT(DISTINCT fact_refund.order_id) * 1.0 / NULLIF(COUNT(DISTINCT fact_order.order_id), 0)"
+    default_filters: []
   - name: 净销售额
-    description: 订单成交金额总和减去退款金额总和，即扣除退款后的实际销售所得。
+    description: 默认按下单日选取订单，减去这些订单截至数据最新日的全部退款。退款先按 order_id 汇总再左连接订单。若明确按收支发生期统计，分别按下单日和退款日汇总后相减。
     relevant_columns:
       - fact_order.order_amount
       - fact_refund.refund_amount
+      - fact_order.order_id
+      - fact_refund.order_id
     alias: [实际销售额, 净收入]
+    sql_expr: "COALESCE(SUM(fact_order.order_amount), 0) - COALESCE(SUM(fact_refund.refund_amount), 0)"
+    default_filters: []
+
+  - name: 订单量
+    description: 按下单日期统计去重订单数，包含之后发生退款的订单。
+    relevant_columns: [fact_order.order_id]
+    alias: [订单数, 订单笔数, 成交订单数]
+    sql_expr: "COUNT(DISTINCT fact_order.order_id)"
+  - name: 销量
+    description: 按下单日期统计售出件数，未扣减退款件数。
+    relevant_columns: [fact_order.order_quantity]
+    alias: [销售件数, 售出件数, 销售数量]
+    sql_expr: "SUM(fact_order.order_quantity)"
+  - name: 购买人数
+    description: 统计期内至少有一笔订单的去重客户数，不含空客户 ID。
+    relevant_columns: [fact_order.customer_id]
+    alias: [购买用户数, 买家数, 下单人数, 成交人数]
+    sql_expr: "COUNT(DISTINCT fact_order.customer_id)"
+  - name: 件单价
+    description: 成交金额除以售出件数，按件数加权，销量为零时返回 NULL。
+    relevant_columns: [fact_order.order_amount, fact_order.order_quantity]
+    alias: [平均单价, 平均件单价, 平均每件金额]
+    sql_expr: "SUM(fact_order.order_amount) / NULLIF(SUM(fact_order.order_quantity), 0)"
+  - name: 连带率
+    description: 每笔订单平均购买件数，订单量为零时返回 NULL。
+    relevant_columns: [fact_order.order_quantity, fact_order.order_id]
+    alias: [单均件数, 平均每单购买件数]
+    sql_expr: "SUM(fact_order.order_quantity) / NULLIF(COUNT(DISTINCT fact_order.order_id), 0)"
+  - name: 复购率
+    description: 同一统计期、同一分析分组内，下单至少两笔的客户数除以购买人数。先按分析维度和非空 customer_id 分组统计去重订单数 order_count，再按分析维度计算 AVG(CASE WHEN order_count >= 2 THEN 1.0 ELSE 0 END)。保留只下单一次的客户，无客户返回 NULL。包含后续发生退款的订单。
+    relevant_columns: [fact_order.customer_id, fact_order.order_id]
+    alias: [重复购买率, 买家复购率]
+  - name: 退款订单数
+    description: 默认按退款发生日统计发生过退款的去重订单数，同一订单多笔退款只算一单。
+    relevant_columns: [fact_refund.order_id, fact_refund.refund_date_id]
+    alias: [退款订单量]
+    sql_expr: "COUNT(DISTINCT fact_refund.order_id)"
+  - name: 退款金额率
+    description: 按下单日选取订单，退款先按 order_id 汇总后左连接订单，累计退款金额除以订单金额，含跨期退款。无成交金额时返回 NULL。
+    relevant_columns: [fact_order.order_id, fact_order.order_amount, fact_refund.order_id, fact_refund.refund_amount]
+    alias: [金额退款率, 退款金额占比]
+    sql_expr: "COALESCE(SUM(fact_refund.refund_amount), 0) / NULLIF(SUM(fact_order.order_amount), 0)"
+
+relations:
+  - from_table: fact_order
+    from_column: customer_id
+    to_table: dim_customer
+    to_column: customer_id
+    cardinality: "N:1"
+    note: 订单关联下单客户
+  - from_table: fact_order
+    from_column: product_id
+    to_table: dim_product
+    to_column: product_id
+    cardinality: "N:1"
+    note: 订单关联商品信息
+  - from_table: fact_order
+    from_column: date_id
+    to_table: dim_date
+    to_column: date_id
+    cardinality: "N:1"
+    note: 订单下单日期关联时间维度
+  - from_table: fact_order
+    from_column: region_id
+    to_table: dim_region
+    to_column: region_id
+    cardinality: "N:1"
+    note: 订单发生地区关联地区维度
+  - from_table: fact_order
+    from_column: channel_id
+    to_table: dim_channel
+    to_column: channel_id
+    cardinality: "N:1"
+    note: 订单成交渠道关联渠道维度
+  - from_table: fact_refund
+    from_column: refund_date_id
+    to_table: dim_date
+    to_column: date_id
+    cardinality: "N:1"
+    note: 退款发生日期关联时间维度（可能晚于订单日期）
+  - from_table: fact_refund
+    from_column: order_id
+    to_table: fact_order
+    to_column: order_id
+    cardinality: "N:1"
+    note: "防膨胀约束：一笔订单可能对应多笔退款，同时统计订单金额与退款金额时禁止直接 JOIN 后直接 SUM(order_amount)，应先按子查询/CTE分别聚合后再计算"

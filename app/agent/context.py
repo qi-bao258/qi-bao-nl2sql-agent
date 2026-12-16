@@ -8,26 +8,33 @@ Context 用来保存一次图执行过程中不参与状态合并的外部依赖
 这样节点可以通过 runtime.context 复用外部工具，而不需要把连接类对象塞进 State
 """
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
+from app.core.query_cache import TurnCache
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
 from app.repositories.qdrant.metric_qdrant_repository import MetricQdrantRepository
+from app.repositories.qdrant.sql_example_qdrant_repository import (
+    SQLExampleQdrantRepository,
+)
 
 
 class DataAgentContext(TypedDict):
     """LangGraph Runtime 中传递的上下文对象"""
 
     # 字段向量仓储，负责根据向量从 Qdrant 检索候选字段
+    turn_cache: NotRequired[TurnCache]
     column_qdrant_repository: ColumnQdrantRepository
     # Embedding 客户端，负责把关键词转换成向量检索所需的 query vector
     embedding_client: HuggingFaceEndpointEmbeddings
     # 指标向量仓储，负责根据向量从 Qdrant 检索候选指标
     metric_qdrant_repository: MetricQdrantRepository
+    # 标杆 Query-SQL 向量仓储（可选，未配置时降级到本地词法召回）
+    sql_example_qdrant_repository: NotRequired[SQLExampleQdrantRepository | None]
     # 字段取值全文检索仓储，负责从 Elasticsearch 检索真实字段值
     value_es_repository: ValueESRepository
     # 元数据仓储，负责在召回结果合并时补齐字段 表 主外键等结构信息

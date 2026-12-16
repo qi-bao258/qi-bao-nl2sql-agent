@@ -1,195 +1,239 @@
-/**
- * 使用说明弹窗
- * 面向业务人员：介绍项目用途、数据来源、使用步骤、提问技巧与注意事项
- */
-import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, BookOpen, Database, Search, X } from "lucide-react";
+import { metrics, questionFor } from "../lib/questions";
 
-type HelpDialogProps = {
-  open: boolean;
-  onClose: () => void;
+const pages = ["快速上手", "组合提问", "指标口径", "常见问题"] as const;
+export type GuidePage = (typeof pages)[number];
+const faq = [
+    [
+        "结果为空怎么办？",
+        "先打开数据总览，确认有相关数据。试着扩大时间范围，或去掉品牌、地区等条件再查询。空值也可能是分母为零。",
+    ],
+    [
+        "为什么同一个月的退款金额和净销售额对不上？",
+        "退款金额按退款发生日统计，净销售额按下单日归集后续退款。可以明确要求按当月收支分别统计。",
+    ],
+    [
+        "怎样核对或导出结果？",
+        "展开执行流程或 SQL 查看查询过程。点击表头排序，用关键词筛选，再导出当前表格。筛选只改变表格与导出内容，图表和解读仍基于原查询结果。",
+    ],
+    [
+        "订单数据如何导入？",
+        "管理员打开数据总览，下载 CSV 模板并填写订单。选择 CSV 或 XLSX 文件，再点开始导入。请先核对列名和订单编号。若整批被拒绝，根据提示的行号与原因修正文件后再导入。",
+    ],
+    ["为什么看不到导入入口？", "只有管理员可以在数据总览中导入订单。分析师使用只读数据，客户信息经过脱敏。"],
+    [
+        "会话和收藏保存在哪里？",
+        "保存在当前浏览器，按账号和角色区分，最多保留最近 50 个会话。删除会话只清除本机记录，不影响收藏，也不会清除服务端记忆。",
+    ],
+    [
+        "问数太慢或失败怎么办？",
+        "可以停止等待，缩短时间跨度或拆成多个问题。SQL 校验未通过时系统会尝试修正。持续失败时请记录提问和报错，联系维护人员。",
+    ],
+    [
+        "能查广告投入、利润或转化率吗？",
+        "当前订单与退款数据不足以计算广告投入、利润或访问转化率。请先确认是否有相应的成本、投放和流量数据。",
+    ],
+];
+
+type Props = {
+    initial: GuidePage;
+    onClose: () => void;
+    onUse: (q: string) => void;
+    onData: () => void;
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
-      <div className="space-y-1.5 text-[13px] leading-5.5 text-ink/70">{children}</div>
-    </section>
-  );
-}
-
-export function HelpDialog({ open, onClose }: HelpDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 px-4 backdrop-blur-sm"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        className="flex max-h-[85vh] w-full max-w-xl flex-col border border-ink/15 bg-parchment shadow-panel"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="使用说明"
-      >
-        <div className="flex shrink-0 items-center justify-between border-b border-ink/10 px-5 py-4">
-          <div>
-            <div className="text-base font-semibold text-ink">使用说明</div>
-            <div className="text-xs text-ink/45">电商问数 Agent · shopkeeper-agent</div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid h-8 w-8 place-items-center rounded-full text-ink/50 transition hover:bg-ink/5 hover:text-ink"
-            title="关闭"
-            aria-label="关闭"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <Section title="这是什么">
-            <p>
-              一个用中文提问就能查销售数据的智能助手。你不需要会写 SQL，也不需要知道数据存在哪张表——
-              直接像问同事一样问它，例如「2025 年第一季度的销售额是多少」，它会自动完成
-              「听懂问题 → 找对数据 → 计算结果 → 用文字解释」四个步骤，
-              并把每一步的推理过程和最终数字一起展示给你。
-            </p>
-            <p>
-              所有查询都是只读的，助手只能「看」数据，不能修改或删除任何数据。
-            </p>
-          </Section>
-
-          <Section title="如何使用">
-            <ul className="list-disc space-y-1 pl-4">
-              <li>
-                第一步：在底部输入框用中文输入问题，回车或点发送按钮。不知道怎么问时，
-                直接点空页面上的样例问题卡片即可。
-              </li>
-              <li>
-                第二步：等待回答。过程中会显示「正在理解问题 → 检索 → 执行查询 → 生成答案」的进度，
-                一般十几秒内完成，期间可点停止按钮取消。
-              </li>
-              <li>
-                追问不需要重复背景：直接输入「那华东呢？」「第二季度呢？」，
-                助手会自动沿用上一问的时间和指标；点「新会话」则从头开始。
-              </li>
-              <li>
-                左侧「历史对话」保存最近的会话，点击可回看或继续，悬停可删除。
-                服务器重启后多轮上下文也不会丢失（会话记忆已持久化存储）。
-              </li>
-              <li>
-                顶部数据库图标打开「数据总览」弹窗：看数仓有哪些表和多少数据，
-                提问前先看一眼可以减少空结果。
-              </li>
-            </ul>
-          </Section>
-
-          <Section title="数据来源">
-            <p>
-              整条问数链路依赖两个相互独立的数据来源，各自承担不同环节：
-              元数据库负责「找对字段」，数仓负责「算出答案」。
-              可在顶部「数据总览」弹窗中查看数仓的当前数据。
-            </p>
-            <ul className="list-disc space-y-2.5 pl-4">
-              <li>
-                <b>电商数仓（MySQL，dw 库）</b>
-                <br />
-                作用：存储大区/渠道、商品、会员、订单与退款等事实与维度表，
-                是所有销量、销售额、GMV、退款率类问题的唯一计算来源。
-                <br />
-                适用场景：一切「算数字」的提问——按时间、地区、品类、渠道等维度查指标或排名。
-                <br />
-                流程位置：链路末端。生成的 SQL 在这里执行并返回结果，回答里的每个数字都出自此库。
-                <br />
-                注意限制：账号只读且 SQL 经白名单校验，仅放行单条 SELECT；
-                <b>analyst 角色连接的是脱敏视图</b>（客户姓名打码、敏感列物理不可见），
-                同一问题两种角色返回的数值一致，但客户明细列不同。
-              </li>
-              <li>
-                <b>元数据库（MySQL，meta 库）</b>
-                <br />
-                作用：存储表结构、字段口径、指标定义与取值说明，
-                相当于数仓的「数据地图」，帮助智能体把「各大区」「退款金额」翻译成正确的表和字段与计算口径。
-                <br />
-                适用场景：所有问数问题都会先经过它——只要需要生成 SQL，就依赖这里的口径描述。
-                <br />
-                流程位置：链路中段，位于问题理解之后、SQL 生成之前，决定「查哪张表、用哪个字段、按什么公式算」。
-                <br />
-                注意限制：它只提供定义不提供业务数值；若口径描述与数仓实际数据不一致，
-                以数仓实际返回为准（发现口径问题应反馈维护者更新）。
-              </li>
-            </ul>
-          </Section>
-
-          <Section title="提问技巧">
-            <p>一个问题包含三要素，回答会越准：<b>时间范围 + 指标 + 维度</b>。</p>
-            <ul className="list-disc space-y-1 pl-4">
-              <li>
-                推荐问法：「2025 年第一季度各大区的销售额」「2026 年上半年退款率按品类排名」
-                「iPhone 15 在 2025 年的月度销量趋势」。
-              </li>
-              <li>
-                常用指标：销售额 / GMV、订单数、销量、退款金额、退款率、客单价；
-                常用维度：大区、渠道、品类、品牌、会员等级、月份/季度。
-              </li>
-              <li>
-                复杂问题拆开来问：先问「2025 年各季度总销售额」，再追问「其中手机数码品类占多少」，
-                比一句话问「各品类各季度的销售额及占比」更容易得到准确结果。
-              </li>
-              <li>
-                结果为空时，先确认口径：问「有哪些大区」「有哪些品类」，
-                或者打开「数据总览」看看数仓里实际有哪些数据，再调整问法。
-              </li>
-            </ul>
-          </Section>
-
-          <Section title="注意事项">
-            <ul className="list-disc space-y-1 pl-4">
-              <li>
-                <b>账号权限有区别</b>：admin 与 analyst 看到的汇总数字完全一致，
-                但 analyst 无法查看客户姓名等敏感明细（系统自动脱敏），
-                也无法使用数据导入功能。
-              </li>
-              <li>
-                <b>这是演示数据</b>：数仓中的订单为固定生成的样例数据，
-                数字可用于体验和验证功能，不代表真实经营情况。
-              </li>
-              <li>
-                <b>空结果不是故障</b>：问的时间范围或商品在样例数据中不存在时（如 2020 年的订单），
-                助手会明确告诉你没有数据，换一个有数据的时间段即可。
-              </li>
-              <li>
-                查询失败会自动重试（最多 3 次），仍然失败时会给出原因；
-                若持续失败请联系维护者检查服务状态。
-              </li>
-            </ul>
-          </Section>
-        </div>
-
-        <div className="shrink-0 border-t border-ink/10 px-5 py-3 text-right">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 border border-ink/15 bg-ink px-4 text-sm font-medium text-parchment transition hover:bg-soot"
-          >
-            知道了
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+export function HelpDialog({ initial, onClose, onUse, onData }: Props) {
+    const modal = useRef<HTMLDialogElement>(null);
+    const [page, setPage] = useState<GuidePage>(initial);
+    const [term, setTerm] = useState("");
+    const [period, setPeriod] = useState("2025 年");
+    const [metric, setMetric] = useState("销售额");
+    const [dimension, setDimension] = useState("渠道");
+    const question = questionFor(period, metric, dimension);
+    const matches = metrics.filter((m) => m.join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+    useEffect(() => {
+        const dialog = modal.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+    return (
+        <dialog
+            ref={modal}
+            className="guide"
+            aria-labelledby="guide-title"
+            onCancel={onClose}
+            onKeyDown={(e) => {
+                if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    onClose();
+                }
+            }}
+            onClick={(e) => {
+                if (e.target === modal.current) onClose();
+            }}
+        >
+            <div className="guide-inner">
+                <header className="flex items-center justify-between px-5 pt-4 pb-3">
+                    <h2 id="guide-title" className="flex items-center gap-2 font-semibold text-lg">
+                        <BookOpen size={19} />
+                        使用说明
+                    </h2>
+                    <button aria-label="关闭说明" onClick={onClose} className="tool">
+                        <X size={18} />
+                    </button>
+                </header>
+                <nav className="segments px-5 pb-4 border-b border-ink/10" aria-label="说明目录">
+                    {pages.map((p) => (
+                        <button key={p} aria-pressed={page === p} onClick={() => setPage(p)}>
+                            {p}
+                        </button>
+                    ))}
+                </nav>
+                <div key={page} className="guide-body">
+                    {page === "快速上手" && (
+                        <>
+                            <h3>用一个问题开始分析</h3>
+                            <p>写清时间、指标和想对比的对象。需要排名时，再加上排序方式。</p>
+                            <div className="preview">
+                                <div className="flex flex-wrap gap-2 text-xs mb-3">
+                                    {["时间 · 2025 年", "指标 · 销售额", "维度 · 渠道"].map((x) => (
+                                        <span className="bg-white rounded-md px-2 py-1" key={x}>
+                                            {x}
+                                        </span>
+                                    ))}
+                                </div>
+                                <strong>{questionFor("2025 年", "销售额", "渠道")}</strong>
+                                <button
+                                    className="text-action mt-3"
+                                    onClick={() => onUse(questionFor("2025 年", "销售额", "渠道"))}
+                                >
+                                    填入这个问题 <ArrowRight size={15} />
+                                </button>
+                            </div>
+                            <h3>在同一会话里追问</h3>
+                            <p>
+                                看到结果后，可以继续问“只看华东呢？”或“按月拆分看看”。换话题时新建会话，避免带入上次的条件。
+                            </p>
+                            <h3>核对结果，保存常用问题</h3>
+                            <p>
+                                查看表格、图表和
+                                SQL，确认时间范围和统计口径。点击书签收藏问题，下次可从侧栏调出编辑。
+                            </p>
+                            <button className="text-action mt-4" onClick={onData}>
+                                <Database size={15} />
+                                查看可用数据
+                            </button>
+                        </>
+                    )}
+                    {page === "组合提问" && (
+                        <>
+                            <h3>选择分析范围</h3>
+                            <p>先组合问题，再回到输入框补充品牌、地区或自定义日期。</p>
+                            <div className="builder-fields">
+                                <label>
+                                    时间范围
+                                    <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+                                        {[
+                                            "2025 年",
+                                            "2025 年第一季度",
+                                            "2025 年上半年",
+                                            "2026 年",
+                                            "2026 年第一季度",
+                                            "2026 年上半年",
+                                            "最近 30 天",
+                                            "本月",
+                                            "上月",
+                                        ].map((x) => (
+                                            <option key={x}>{x}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label>
+                                    分析指标
+                                    <select value={metric} onChange={(e) => setMetric(e.target.value)}>
+                                        {metrics.map(([x]) => (
+                                            <option key={x}>{x}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label>
+                                    分析维度
+                                    <select value={dimension} onChange={(e) => setDimension(e.target.value)}>
+                                        {[
+                                            "汇总",
+                                            "渠道",
+                                            "大区",
+                                            "品类",
+                                            "品牌",
+                                            "会员等级",
+                                            "月份",
+                                            "季度",
+                                        ].map((x) => (
+                                            <option key={x}>{x}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                            <p>{metrics.find((m) => m[0] === metric)?.[2]}</p>
+                            <div className="preview">
+                                <div className="text-xs mb-2">问题预览</div>
+                                <strong aria-live="polite">{question}</strong>
+                            </div>
+                            <button className="primary" onClick={() => onUse(question)}>
+                                填入输入框 <ArrowRight size={16} />
+                            </button>
+                        </>
+                    )}
+                    {page === "指标口径" && (
+                        <>
+                            <label className="search-line">
+                                <Search size={16} />
+                                <input
+                                    type="search"
+                                    placeholder="搜索指标，例如 GMV、退款、客单价"
+                                    aria-label="搜索指标"
+                                    value={term}
+                                    onChange={(e) => setTerm(e.target.value)}
+                                />
+                            </label>
+                            <p className="my-3 text-xs">
+                                共 {matches.length} 个指标 · 比率的分母为零时，结果为空。
+                            </p>
+                            {matches.map(([name, alias, description]) => (
+                                <div className="metric-row" key={name}>
+                                    <div>
+                                        <b>{name}</b> <small>{alias}</small>
+                                        <p>{description}</p>
+                                    </div>
+                                    <button
+                                        className="text-action shrink-0"
+                                        onClick={() => {
+                                            setMetric(name);
+                                            setPage("组合提问");
+                                        }}
+                                    >
+                                        用它提问
+                                        <ArrowRight size={14} />
+                                    </button>
+                                </div>
+                            ))}
+                            {!matches.length && (
+                                <button className="text-action" onClick={() => setTerm("")}>
+                                    没有找到匹配的指标，查看全部
+                                </button>
+                            )}
+                        </>
+                    )}
+                    {page === "常见问题" &&
+                        faq.map(([q, a]) => (
+                            <details key={q} className="border-b border-ink/10 py-3">
+                                <summary className="cursor-pointer font-medium">{q}</summary>
+                                <p className="pt-2">{a}</p>
+                            </details>
+                        ))}
+                </div>
+            </div>
+        </dialog>
+    );
 }

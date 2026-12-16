@@ -12,6 +12,7 @@ GET  /api/import/targets  已注册的导入目标清单（登录即可，用于
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from app.api.security import AuthUser, get_current_user, require_admin
+from app.core.query_cache import query_result_cache
 from app.services.data_import import data_import_service, list_targets
 from app.services.data_import.parser import FileParseError
 from app.services.data_import.service import MAX_FILE_BYTES, MAX_ISSUES_IN_RESPONSE
@@ -68,6 +69,8 @@ async def upload_import(
 
     if not outcome.success:
         return JSONResponse_422(outcome)
+    # 写入新业务数据后立即清空问数缓存，避免返回过期统计
+    query_result_cache.clear()
     return {
         "success": True,
         "batch_id": outcome.batch_id,

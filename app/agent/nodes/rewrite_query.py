@@ -15,7 +15,7 @@ from langchain_core.prompts import PromptTemplate
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
-from app.agent.llm import llm
+from app.agent.llm import fast_llm as llm
 from app.agent.state import DataAgentState
 from app.conf.app_config import app_config
 from app.core.log import logger

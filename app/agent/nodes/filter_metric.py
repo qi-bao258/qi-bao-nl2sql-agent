@@ -11,7 +11,8 @@ from langchain_core.prompts import PromptTemplate
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
-from app.agent.llm import llm
+from app.agent.llm import fast_llm as llm
+from app.agent.metrics import matching_metrics
 from app.agent.state import DataAgentState, MetricInfoState
 from app.core.log import logger
 from app.prompt.prompt_loader import load_prompt
@@ -27,6 +28,12 @@ async def filter_metric(state: DataAgentState, runtime: Runtime[DataAgentContext
     try:
         query = state["query"]
         metric_infos: list[MetricInfoState] = state["metric_infos"]
+
+        required = {m.name for m in matching_metrics(query)}
+        # 空候选或全部为明确点名的指标时，无需模型裁剪。
+        if all(m["name"] in required for m in metric_infos):
+            writer({"type": "progress", "step": step, "status": "success"})
+            return {"metric_infos": metric_infos}
 
         # metric_infos 转成 YAML 后作为候选项交给模型，模型只需要返回被选中的指标名称
         prompt = PromptTemplate(
@@ -48,7 +55,9 @@ async def filter_metric(state: DataAgentState, runtime: Runtime[DataAgentContext
         )
         # 用模型返回的指标名称过滤原始结构，保留描述 依赖字段 别名等完整上下文
         filtered_metric_infos = [
-            metric_info for metric_info in metric_infos if metric_info["name"] in result
+            metric_info
+            for metric_info in metric_infos
+            if metric_info["name"] in required or metric_info["name"] in result
         ]
 
         logger.info(

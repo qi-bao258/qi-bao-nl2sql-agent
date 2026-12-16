@@ -16,11 +16,12 @@ type FlowNode = {
 };
 
 const nodes: FlowNode[] = [
-  { step: "改写问题", x: 410, y: 20 },
+  { step: "识别意图", x: 410, y: 20 },
   { step: "抽取关键词", x: 410, y: 84 },
-  { step: "召回字段信息", x: 150, y: 176 },
-  { step: "召回指标信息", x: 410, y: 176 },
-  { step: "召回字段取值", x: 670, y: 176 },
+  { step: "召回字段信息", x: 110, y: 176 },
+  { step: "召回指标信息", x: 310, y: 176 },
+  { step: "召回字段取值", x: 510, y: 176 },
+  { step: "召回标杆SQL示例", x: 710, y: 176, w: 196 },
   { step: "合并召回信息", x: 410, y: 278 },
   { step: "过滤指标信息", x: 290, y: 382 },
   { step: "过滤表信息", x: 530, y: 382 },
@@ -29,16 +30,15 @@ const nodes: FlowNode[] = [
   { step: "校验SQL", x: 410, y: 694 },
   { step: "校正SQL", x: 670, y: 694 },
   { step: "执行SQL", x: 410, y: 788 },
+  { step: "解读结果", x: 410, y: 866 },
 ];
 
 const connectors = [
   "M410 60 L410 78",
-  "M410 124 L410 148 L150 148 L150 170",
-  "M410 124 L410 170",
-  "M410 124 L410 148 L670 148 L670 170",
-  "M150 216 L150 242 L410 242 L410 272",
-  "M410 216 L410 272",
-  "M670 216 L670 242 L410 242 L410 272",
+  ...[110, 310, 510, 710].flatMap((x) => [
+    "M410 124 L410 148 L" + x + " 148 L" + x + " 170",
+    "M" + x + " 216 L" + x + " 242 L410 242 L410 272",
+  ]),
   "M410 318 L410 346 L290 346 L290 376",
   "M410 318 L410 346 L530 346 L530 376",
   "M290 422 L290 450 L410 450 L410 480",
@@ -47,7 +47,8 @@ const connectors = [
   "M410 630 L410 688",
   "M410 734 L410 782",
   "M488 714 L586 714",
-  "M670 734 L670 760 L410 760 L410 782",
+  "M670 694 L670 666 L410 666 L410 688",
+  "M410 828 L410 860",
 ];
 
 const branchLabels = [
@@ -127,19 +128,33 @@ export function StepRail({ steps = [] }: { steps?: StepState[] }) {
   if (steps.length === 0) return null;
 
   const statusMap = getStatusMap(steps);
+  const degraded = steps.filter((step) => step.status === "degraded");
+  const current = steps.filter((step) => step.status === "running").map((s) => s.step);
+  const sqlFlow = Boolean(statusMap["抽取关键词"]);
+  const extra = sqlFlow ? steps.filter((s) => !nodes.some((node) => node.step === s.step)) : steps;
 
   return (
-    <section className="mt-4 border border-ink/10 bg-white/40 px-3 py-4 shadow-line">
-      <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <div className="text-sm font-semibold text-ink">执行流程</div>
-        <div className="text-xs text-ink/45">LangGraph</div>
-      </div>
-
+    <details className="mt-4 border border-ink/10 bg-white/40 px-3 py-3 shadow-line">
+      <summary className="cursor-pointer text-sm font-semibold text-ink">
+        执行流程 · {steps.length} 步
+        <span className="ml-2 text-xs font-normal text-ink/65">{current.join("、")}</span>
+        {degraded.length > 0 && <span className="ml-2 text-xs text-brass">{degraded.length} 步降级</span>}
+      </summary>
+      {extra.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {extra.map((s) => (
+            <li key={s.step} className="flex items-center gap-2 border border-ink/10 px-3 py-2 text-xs">
+              <NodeIcon status={s.status} />{s.step}
+            </li>
+          ))}
+        </ul>
+      )}
+      {sqlFlow && (
       <div className="overflow-x-auto">
-        <div className="relative mx-auto h-[844px] w-[820px]">
+        <div className="relative mx-auto h-[928px] w-[820px]">
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full"
-            viewBox="0 0 820 844"
+            viewBox="0 0 820 928"
             fill="none"
             aria-hidden="true"
           >
@@ -187,6 +202,7 @@ export function StepRail({ steps = [] }: { steps?: StepState[] }) {
           ))}
         </div>
       </div>
-    </section>
+      )}
+    </details>
   );
 }

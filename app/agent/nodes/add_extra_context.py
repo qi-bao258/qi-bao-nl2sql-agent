@@ -11,6 +11,7 @@ from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
 from app.agent.state import DataAgentState, DateInfoState, DBInfoState
+from app.conf.meta_config import load_meta_config
 from app.core.log import logger
 
 
@@ -36,8 +37,26 @@ async def add_extra_context(state: DataAgentState, runtime: Runtime[DataAgentCon
         logger.info(f"数据库信息：{db_info}")
         logger.info(f"日期信息：{date_info}")
 
+        # 从结构化语义配置提取与当前候选表相关的 Join 关联路径与防膨胀约束
+        candidate_tables = {t["name"] for t in (state.get("table_infos") or [])}
+        meta_cfg = load_meta_config()
+        table_relations = [
+            {
+                "from": f"{rel.from_table}.{rel.from_column}",
+                "to": f"{rel.to_table}.{rel.to_column}",
+                "cardinality": rel.cardinality,
+                "note": rel.note,
+            }
+            for rel in (meta_cfg.relations or [])
+            if rel.from_table in candidate_tables and rel.to_table in candidate_tables
+        ]
+
         writer({"type": "progress", "step": step, "status": "success"})
-        return {"date_info": date_info, "db_info": db_info}
+        return {
+            "date_info": date_info,
+            "db_info": db_info,
+            "table_relations": table_relations,
+        }
 
     except Exception as e:
         logger.error(f"{step} failed: {e}")

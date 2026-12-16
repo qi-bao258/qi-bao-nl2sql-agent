@@ -5,7 +5,7 @@
 后续写入 Meta MySQL 和 Qdrant 时都会复用这份统一的业务对象
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -18,3 +18,6 @@ class MetricInfo:
     # 指标依赖的底层字段列表，例如 GMV 依赖 fact_order.order_amount
     relevant_columns: list[str]
     alias: list[str]
+    # 标准计算公式与默认过滤条件（语义层防口径冲突）
+    sql_expr: str = ""
+    default_filters: list[str] = field(default_factory=list)

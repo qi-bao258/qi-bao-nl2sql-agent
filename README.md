@@ -21,7 +21,9 @@
 
 > **来源与改编说明**：本项目为个人实践项目，初始版本与整体思路来源于 [ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 中的 [实战项目-电商问数](https://github.com/didilili/ai-agents-from-zero/tree/main/%E5%AE%9E%E6%88%98%E9%A1%B9%E7%9B%AE-%E7%94%B5%E5%95%86%E9%97%AE%E6%95%B0)，业务原型参考自尚硅谷「大模型智能体掌柜问数」。本仓库在其基础上重构了配置管理、补齐了可复现的启动文档，并完成开源工程化整理。原始代码版权归原作者所有，遵循 MIT 协议，详见 [来源与许可](#license)。
 
-![电商问数前端首页：登录后的主界面，含多路召回、SQL 闭环与数据导入三项能力卡片和示例问数问题](docs/screenshots/02-main.png)
+[工作台使用指南](docs/workspace-guide.md) · [查看 20 张功能截图](docs/screenshots/README.md) · [指标与计算口径](docs/metric-semantics.md)
+
+![电商问数工作台，包含历史、收藏、组合提问和分类示例](docs/screenshots/workspace-home.png)
 
 <a id="project-introduction"></a>
 
@@ -80,29 +82,25 @@
 | 元数据知识库构建 | 抽取出数仓中的表、字段、指标和字段取值，写入结构化库、向量库和全文索引 | `MySQL` / `Qdrant` / `Elasticsearch` / `TEI` |
 | 自然语言问数     | 基于用户问题完成召回、上下文整理、SQL 生成校验执行，并把过程流式返回前端 | `LangGraph` / `FastAPI` / `SSE` / `React`    |
 
-![一次真实问数的回答卡片：LangGraph 执行流程、本次执行的 SQL、查询结果表格与自然语言结论](docs/screenshots/03-chat.png)
-
 <a id="screenshots"></a>
 
 ## 📸 功能截图
 
-> 以下截图均来自本地真实运行（fixtures 演示数据，模型为 GLM-5.3-Flash）。
+[浏览全部 20 张截图](docs/screenshots/README.md) · [移动端预览](docs/screenshots/README.md#移动端)
 
-**一次完整的自然语言问数**：提问「2025 年第一季度总销售额是多少？」后，前端展示 LangGraph 各节点的执行进度（改写 → 抽取关键词 → 三路召回 → 过滤 → 生成），回答卡片内含实际执行的 SQL（可折叠查看）、查询结果表格与自然语言结论。
+> 截图来自本地前端的隔离演示会话。图表和表格使用仓库自带的样例数仓与评测 SQL 计算，执行流程、结果解读和归因文案为演示回放。
 
-![完整问数对话：执行流程、SQL、结果与结论](docs/screenshots/03-chat.png)
+### 组合提问
 
-**数据总览（含数据导入入口，仅 admin 可见）**：一张弹窗看清数仓各表行数（订单事实 1252 / 退款事实 122 / 商品维度 15 等）与商品维度样例；admin 可直接上传 CSV/XLSX 导入订单数据——字段中文别名映射、逐行校验、严格全有或全无，任意一行不合法整批拒绝并给出行号级错误定位。
+![选择时间、指标和维度组合问题](docs/screenshots/workspace-builder.png)
 
-![数据总览弹窗：表行数概览、商品样例与 CSV/XLSX 导入面板](docs/screenshots/04-data-overview.png)
+### 查看问数结果
 
-**使用说明**：面向业务人员的内置教程——三个数据来源（元数据库负责「找对字段」、数仓负责「算出答案」）的职责、适用场景与限制，以及提问技巧和权限差异说明。
+![回答卡片中的图表、数据和解读](docs/screenshots/workspace-results.png)
 
-![使用说明弹窗：这是什么、如何使用、数据来源](docs/screenshots/05-help.png)
+### 数据总览与导入
 
-**登录与权限**：JWT 双角色门禁，`admin` 可用数据导入与全部明细，`analyst` 连接脱敏视图（客户敏感列物理不可见）。
-
-![登录页](docs/screenshots/01-login.png)
+![数据总览与导入模板](docs/screenshots/workspace-data.png)
 
 ## 🛠️ 项目技术栈
 
@@ -337,7 +335,7 @@ uv run python -m app.scripts.generate_dw_fixtures --apply
 ### 8. NL2SQL 评测回归（可选）
 
 ```bash
-# 全量评测（61 条用例，走完整问数链路，含 LLM 调用，约 20~30 分钟）
+# 通用评测（61 条用例，走完整问数链路，含 LLM 调用）
 uv run python -m app.scripts.run_eval
 
 # 冒烟：只跑前 N 条
@@ -346,6 +344,12 @@ uv run python -m app.scripts.run_eval --limit 5
 # 按标签过滤（时间过滤/退款/渠道/多表关联/聚合排序/空结果）
 uv run python -m app.scripts.run_eval --tags 退款,渠道
 
+# 独立业务口径评测（含跨期退款、复购率、客单价等）
+uv run python -m app.scripts.run_eval --cases evals/metric_cases.jsonl
+
+# 使用已有报告在当前只读数仓重新执行 SQL，不调用模型
+uv run python -m app.scripts.run_eval --replay-report evals/reports/<报告文件>.json
+
 # 调整并发度与报告目录
 uv run python -m app.scripts.run_eval --concurrency 3 --report-dir evals/reports
 
@@ -353,7 +357,9 @@ uv run python -m app.scripts.run_eval --concurrency 3 --report-dir evals/reports
 uv run python -m app.scripts.run_eval --retry-report evals/reports/<报告文件>.json
 ```
 
-评测用例在 `evals/nl2sql_cases.jsonl`（61 条），每条包含自然语言问题、期望 SQL 与标签。运行器把 Agent 全链路生成的 SQL 执行结果与期望 SQL 现场执行结果做集合比较（列别名与行顺序不影响判定），输出通过率、失败样例与差异摘要，JSON 报告写入 `evals/reports/`。有失败时进程以非零码退出，可直接接入 CI 门禁。
+通用集包含 61 条用例，[业务口径集](evals/metric_cases.jsonl)另含 6 条。示例召回使用独立文件 conf/sql_examples.jsonl。运行器比较行值和重复次数，允许一致的列别名、列顺序变化。标记 order_sensitive 的用例必须按参考顺序返回。可验证的时间与名次展示差异会记录在 presentation。重放按当前数据重新计算，不能替代重新调用模型的全量评测。
+
+报告保存在 evals/reports/，含 SQL、差异摘要、延迟分位数、模型调用数及供应商返回的 Token 用量。失败会以非零码退出。报告可能包含业务数据，请限制访问范围。详见[指标口径](docs/metric-semantics.md)和[运行与验收](docs/agent-validation.md)。
 
 ### 9. 启动后端
 

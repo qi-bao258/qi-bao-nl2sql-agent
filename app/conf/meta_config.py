@@ -6,8 +6,12 @@
 再把内容转换成这里定义的 dataclass 对象，后续服务层就可以按统一结构完成元数据同步
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Optional
+
+from omegaconf import OmegaConf
 
 
 @dataclass
@@ -41,13 +45,30 @@ class TableConfig:
 class MetricConfig:
     """
     单个指标的同步配置
-    用来描述指标和底层字段之间的关联关系
+    用来描述指标和底层字段之间的关联关系、标准计算公式与默认过滤条件
     """
 
     name: str
     description: str
     relevant_columns: list[str]
     alias: list[str]
+    sql_expr: str = ""
+    default_filters: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RelationConfig:
+    """
+    表间关联关系与基数配置
+    用于显式声明 Join 路径及一对多防膨胀约束
+    """
+
+    from_table: str
+    from_column: str
+    to_table: str
+    to_column: str
+    cardinality: str = "N:1"
+    note: str = ""
 
 
 @dataclass
@@ -59,3 +80,22 @@ class MetaConfig:
 
     tables: Optional[list[TableConfig]] = None
     metrics: Optional[list[MetricConfig]] = None
+    relations: Optional[list[RelationConfig]] = None
+
+
+_DEFAULT_META_CONFIG_PATH = (
+    Path(__file__).resolve().parent.parent.parent / "conf" / "meta_config.yaml"
+)
+
+
+@lru_cache(maxsize=1)
+def load_meta_config(config_path: str | None = None) -> MetaConfig:
+    """加载并缓存结构化语义配置（用于补齐公式、默认过滤与表关联关系）"""
+
+    path = Path(config_path) if config_path else _DEFAULT_META_CONFIG_PATH
+    if not path.exists():
+        return MetaConfig()
+    schema = OmegaConf.structured(MetaConfig)
+    raw = OmegaConf.load(path)
+    merged = OmegaConf.merge(schema, raw)
+    return OmegaConf.to_object(merged)

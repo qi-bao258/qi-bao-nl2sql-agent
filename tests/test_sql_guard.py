@@ -7,7 +7,12 @@ sql_guard 单元测试
 
 import pytest
 
-from app.core.sql_guard import SQLGuardError, guard_select_sql
+from app.core.sql_guard import (
+    SQLGuardError,
+    apply_row_level_security,
+    check_explain_plan,
+    guard_select_sql,
+)
 
 
 def test_valid_select_passes():
@@ -66,3 +71,50 @@ def test_dangerous_sql_rejected(sql):
     """所有危险形态都必须被拦截"""
     with pytest.raises(SQLGuardError):
         guard_select_sql(sql)
+
+
+def test_string_literal_with_comment_markers_passes():
+    """字符串字面量中包含 # 或 -- 不应被误杀"""
+    guard_select_sql(
+        "SELECT * FROM dim_product WHERE product_name = 'T恤#黑色' AND brand = 'A--B'"
+    )
+
+
+def test_check_explain_plan_allows_normal_scan():
+    """正常索引查询或小表扫描应放行"""
+    check_explain_plan([{"table": "fact_order", "type": "ref", "rows": 1200}], 500000)
+    check_explain_plan([{"table": "dim_product", "type": "ALL", "rows": 50}], 500000)
+
+
+def test_check_explain_plan_rejects_large_full_table_scan():
+    """大表全表扫描或超大预估行数必须被拦截"""
+    with pytest.raises(SQLGuardError, match="全表扫描"):
+        check_explain_plan(
+            [{"table": "fact_order", "type": "ALL", "rows": 600000}], 500000
+        )
+
+    with pytest.raises(SQLGuardError, match="扫描行数过大"):
+        check_explain_plan(
+            [{"table": "fact_order", "type": "ref", "rows": 1200000}], 500000
+        )
+
+
+def test_apply_row_level_security_single_and_join():
+    """行级权限重写应按别名或表名精确注入 WHERE 条件"""
+    sql = (
+        "SELECT f.order_id, r.region_name FROM fact_order f "
+        "JOIN dim_region r ON f.region_id = r.region_id"
+    )
+    rewritten = apply_row_level_security(
+        sql,
+        {"fact_order": {"region_id": [1, 2]}, "dim_region": {"region_name": "华东"}},
+    )
+    assert "f.region_id IN (1, 2)" in rewritten
+    assert "r.region_name = '华东'" in rewritten
+
+
+def test_apply_row_level_security_cte_and_empty_list():
+    """CTE 内的受控表同样应被注入，空列表权限应注入 1 = 0 恒假条件"""
+    sql = "WITH t AS (SELECT order_id, order_amount FROM fact_order) SELECT * FROM t"
+    rewritten = apply_row_level_security(sql, {"fact_order": {"shop_id": []}})
+    assert "1 = 0" in rewritten

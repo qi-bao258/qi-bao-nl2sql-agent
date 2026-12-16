@@ -14,16 +14,20 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.constants import END, START
 from langgraph.graph import StateGraph
+from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
 from app.conf.app_config import app_config
+from app.core.query_cache import query_result_cache
 
 # Windows 默认 ProactorEventLoop 与 psycopg 异步模式不兼容，必须切换；
 # 在模块导入期设置（早于任何 loop 创建），覆盖 API 服务与评测脚本两类入口
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from app.agent.nodes.add_extra_context import add_extra_context
+from app.agent.nodes.answer_meta_or_clarify import answer_meta_or_clarify
 from app.agent.nodes.correct_sql import correct_sql
+from app.agent.nodes.diagnose_attribution import diagnose_attribution
 from app.agent.nodes.explain_result import explain_result
 from app.agent.nodes.extract_keywords import extract_keywords
 from app.agent.nodes.filter_metric import filter_metric
@@ -33,8 +37,10 @@ from app.agent.nodes.handle_failure import handle_failure
 from app.agent.nodes.merge_retrieved_info import merge_retrieved_info
 from app.agent.nodes.recall_column import recall_column
 from app.agent.nodes.recall_metric import recall_metric
+from app.agent.nodes.recall_sql_example import recall_sql_example
 from app.agent.nodes.recall_value import recall_value
 from app.agent.nodes.rewrite_query import rewrite_query
+from app.agent.nodes.route_intent import route_intent
 from app.agent.nodes.run_sql import run_sql
 from app.agent.nodes.validate_sql import validate_sql
 from app.agent.state import DataAgentState
@@ -59,6 +65,7 @@ graph_builder.add_node("extract_keywords", extract_keywords)
 graph_builder.add_node("recall_column", recall_column)
 graph_builder.add_node("recall_value", recall_value)
 graph_builder.add_node("recall_metric", recall_metric)
+graph_builder.add_node("recall_sql_example", recall_sql_example)
 graph_builder.add_node("merge_retrieved_info", merge_retrieved_info)
 graph_builder.add_node("filter_metric", filter_metric)
 graph_builder.add_node("filter_table", filter_table)
@@ -69,23 +76,97 @@ graph_builder.add_node("correct_sql", correct_sql)
 graph_builder.add_node("run_sql", run_sql)
 graph_builder.add_node("handle_failure", handle_failure)
 graph_builder.add_node("rewrite_query", rewrite_query)
+graph_builder.add_node("route_intent", route_intent)
+graph_builder.add_node("answer_meta_or_clarify", answer_meta_or_clarify)
+graph_builder.add_node("diagnose_attribution", diagnose_attribution)
 # 结果解释节点：把执行结果解读成自然语言结论
 graph_builder.add_node("explain_result", explain_result)
 
-# 从用户问题开始：多轮对话先结合历史改写追问，再抽取关键词做检索
-# 首轮 chat_history 为空，改写节点直接透传原始问题，不产生额外开销
-graph_builder.add_edge(START, "rewrite_query")
-graph_builder.add_edge("rewrite_query", "extract_keywords")
 
-# 关键词抽取后并行进入三类召回，分别面向字段 字段值和业务指标
+def start_turn(state: DataAgentState, runtime: Runtime[DataAgentContext]):
+    """每轮重置执行状态。只有无历史的首问可以读写结果缓存。"""
+    update = {
+        "cache_hit": False,
+        "correct_count": 0,
+        "sql": "",
+        "error": "",
+        "query_result": [],
+    }
+    cache = (runtime.context or {}).get("turn_cache")
+    if cache is None:
+        return update
+    cache.key = None
+    if state.get("chat_history"):
+        return update
+    query = state["query"]
+    events = query_result_cache.get(query, role_scope=cache.scope)
+    if events is None:
+        cache.key = query
+        return update
+    result = next(event for event in events if event.get("type") == "result")
+    sql = result.get("sql", "")
+    rows = result.get("data", [])
+    summary = next(
+        (e["text"] for e in events if e.get("type") == "summary"), f"共 {len(rows)} 行"
+    )
+    runtime.stream_writer(
+        {"type": "progress", "step": "读取缓存结果", "status": "success"}
+    )
+    for event in events:
+        if event.get("type") != "progress":
+            runtime.stream_writer(event)
+    update.update(
+        cache_hit=True,
+        sql=sql,
+        query_result=rows,
+        chat_history=[
+            {"role": "user", "content": query},
+            {"role": "assistant", "content": f"SQL: {sql}；结果：{summary[:500]}"},
+        ],
+    )
+    return update
+
+
+graph_builder.add_node("start_turn", start_turn)
+graph_builder.add_edge(START, "start_turn")
+graph_builder.add_conditional_edges(
+    "start_turn", lambda state: state["cache_hit"], {True: END, False: "rewrite_query"}
+)
+graph_builder.add_edge("rewrite_query", "route_intent")
+
+
+def route_after_intent(state: DataAgentState) -> str:
+    intent = state.get("intent") or "query_data"
+    if intent == "diagnose":
+        return "diagnose_attribution"
+    if intent in ("meta_qa", "clarify"):
+        return "answer_meta_or_clarify"
+    return "extract_keywords"
+
+
+graph_builder.add_conditional_edges(
+    source="route_intent",
+    path=route_after_intent,
+    path_map={
+        "extract_keywords": "extract_keywords",
+        "answer_meta_or_clarify": "answer_meta_or_clarify",
+        "diagnose_attribution": "diagnose_attribution",
+    },
+)
+graph_builder.add_edge("answer_meta_or_clarify", END)
+graph_builder.add_edge("diagnose_attribution", END)
+
+# 关键词抽取后并行进入四类召回，分别面向字段 字段值 业务指标和标杆SQL示例
 graph_builder.add_edge("extract_keywords", "recall_column")
 graph_builder.add_edge("extract_keywords", "recall_value")
 graph_builder.add_edge("extract_keywords", "recall_metric")
+graph_builder.add_edge("extract_keywords", "recall_sql_example")
 
-# 三路召回都完成后，再进入统一的信息合并节点
+# 四路召回都完成后，再进入统一的信息合并节点
 graph_builder.add_edge("recall_column", "merge_retrieved_info")
 graph_builder.add_edge("recall_value", "merge_retrieved_info")
 graph_builder.add_edge("recall_metric", "merge_retrieved_info")
+graph_builder.add_edge("recall_sql_example", "merge_retrieved_info")
 
 # 合并后的候选信息继续拆成表过滤和指标过滤两条线
 graph_builder.add_edge("merge_retrieved_info", "filter_table")
@@ -203,6 +284,7 @@ def get_graph():
             checkpointer = InMemorySaver()
         _graph_compiled = graph_builder.compile(checkpointer=checkpointer)
     return _graph_compiled
+
 
 # print(graph.get_graph().draw_mermaid())
 

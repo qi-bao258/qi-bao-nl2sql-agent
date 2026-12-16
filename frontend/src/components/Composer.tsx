@@ -1,82 +1,84 @@
-/**
- * 聊天输入区组件
- * 处理问题输入、发送和停止当前流式请求
- */
-import { ArrowUp, Square, WandSparkles } from "lucide-react";
-import { FormEvent, KeyboardEvent, useRef } from "react";
-import { cn } from "../lib/format";
+import { ArrowUp, Bookmark, SlidersHorizontal, Square } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 
-type ComposerProps = {
+type Props = {
     value: string;
-    disabled: boolean;
     isStreaming: boolean;
+    saved: boolean;
     onChange: (value: string) => void;
     onSubmit: () => void;
     onStop: () => void;
+    onSave: () => void;
+    onBuild: () => void;
 };
 
-export function Composer({
-    value,
-    disabled,
-    isStreaming,
-    onChange,
-    onSubmit,
-    onStop,
-}: ComposerProps) {
-    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        if (!disabled) onSubmit();
-    };
-
-    const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            if (!disabled) onSubmit();
+export function Composer({ value, isStreaming, onChange, onSubmit, onStop, onBuild, onSave, saved }: Props) {
+    const input = useRef<HTMLTextAreaElement>(null);
+    useLayoutEffect(() => {
+        if (input.current) {
+            input.current.style.height = "auto";
+            input.current.style.height = input.current.scrollHeight + "px";
         }
-    };
-
+    }, [value]);
+    const disabled = !value.trim() || value.trim().length > 500;
     return (
         <form
-            onSubmit={submit}
-            className="border-t border-ink/10 bg-parchment/80 px-4 py-4 backdrop-blur"
+            className="ask"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!disabled && !isStreaming) onSubmit();
+            }}
         >
-            <div className="mx-auto flex max-w-5xl items-end gap-3 border border-ink/15 bg-white/75 p-2 shadow-panel">
-                <div className="hidden h-11 w-11 shrink-0 place-items-center bg-moss/10 text-moss sm:grid">
-                    <WandSparkles className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <textarea
-                    ref={textareaRef}
-                    value={value}
-                    onChange={(event) => onChange(event.target.value)}
-                    onKeyDown={onKeyDown}
-                    rows={1}
-                    placeholder="问一个电商数据问题..."
-                    className="max-h-36 min-h-11 flex-1 resize-none bg-transparent px-2 py-3 text-[15px] leading-6 text-ink outline-none placeholder:text-ink/35"
-                />
-                <button
-                    type={isStreaming ? "button" : "submit"}
-                    onClick={isStreaming ? onStop : undefined}
-                    disabled={!isStreaming && disabled}
-                    className={cn(
-                        "grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition focus:outline-none focus:ring-2 focus:ring-moss/40 focus:ring-offset-2",
-                        isStreaming
-                            ? "bg-tomato hover:bg-tomato/90"
-                            : "bg-ink hover:bg-soot disabled:cursor-not-allowed disabled:bg-ink/25",
-                    )}
-                    title={isStreaming ? "停止" : "发送"}
-                    aria-label={isStreaming ? "停止" : "发送"}
-                >
-                    {isStreaming ? (
-                        <Square
-                            className="h-4 w-4 fill-current"
-                            aria-hidden="true"
-                        />
-                    ) : (
-                        <ArrowUp className="h-5 w-5" aria-hidden="true" />
-                    )}
+            <textarea
+                ref={input}
+                id="question"
+                aria-label="输入问题"
+                rows={2}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (!disabled && !isStreaming) onSubmit();
+                    }
+                }}
+                placeholder="例如，2025 年各渠道的销售额是多少？"
+            />
+            <div className="flex items-center gap-2">
+                <button type="button" className="builder-btn" onClick={onBuild}>
+                    <SlidersHorizontal size={15} />
+                    组合提问
                 </button>
+                <button
+                    type="button"
+                    className="tool"
+                    disabled={disabled}
+                    onClick={onSave}
+                    aria-label={saved ? "取消收藏" : "收藏当前问题"}
+                    title={saved ? "取消收藏" : "收藏当前问题"}
+                    aria-pressed={saved}
+                >
+                    <Bookmark size={17} fill={saved ? "currentColor" : "none"} />
+                </button>
+                <div className="ml-auto text-xs text-ink/50">
+                    {value.length > 400 ? (
+                        <span className={value.trim().length > 500 ? "text-tomato" : ""}>
+                            {value.trim().length}/500
+                        </span>
+                    ) : (
+                        <span className="hidden sm:inline">Enter 发送 · Shift + Enter 换行</span>
+                    )}
+                </div>
+                {isStreaming ? (
+                    <button type="button" className="send stop" aria-label="停止" onClick={onStop}>
+                        <Square size={15} fill="currentColor" />
+                    </button>
+                ) : (
+                    <button type="submit" className="send" aria-label="发送" disabled={disabled}>
+                        <ArrowUp size={21} />
+                    </button>
+                )}
             </div>
         </form>
     );
