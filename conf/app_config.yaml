@@ -59,7 +59,7 @@ es:
 llm:
   model_name: zai-org/GLM-5.3-Flash
   fast_model: ${oc.env:LLM_FAST_MODEL,""}  # 留空时复用主模型
-  api_key: ${oc.env:LLM_API_KEY}
+  api_key: ${oc.env:LLM_API_KEY,""}
   base_url: https://api.siliconflow.cn/v1
   # 单次 LLM 请求超时与自动重试，防止下游无响应挂住整条链路
   # 2026-11-29：GLM-5.3 高峰期对大 prompt（字段推断）响应超过 60s，放宽到 180s

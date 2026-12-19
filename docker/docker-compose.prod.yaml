@@ -30,6 +30,8 @@ services:
       CHECKPOINT_DB_URL: postgresql://langgraph:${CHECKPOINT_DB_PASSWORD:-langgraph_ckpt}@postgres:5432/langgraph
     env_file:
       - ../.env
+    volumes:
+      - model_settings:/root/.shopkeeper/models
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,5 +94,6 @@ services:
       - "127.0.0.1:8081:80"
 
 volumes:
+  model_settings:
   caddy_data:
   caddy_config:

@@ -1,523 +1,311 @@
-<div align='center'>
-  <h1 style="margin-top: 15px;">「电商问数」智能数据分析 Agent</h1>
-  <h4><b>qi-bao-nl2sql-agent</b></h4>
-  <p><em>基于 LangGraph 的 NL2SQL 智能问数系统：元数据知识库 + 字段/指标/取值混合检索 + 多阶段推理 + SQL 生成校验执行全链路</em></p>
-</div>
+<div align="center">
+  <h1>「电商问数」对话式经营分析系统</h1>
+  <h4>qi-bao-nl2sql-agent</h4>
+  <p><em>用中文查询订单与退款，沿着图表、SQL 和指标口径核对每个数字。</em></p>
 
-<div align='center'>
+![NL2SQL](https://img.shields.io/badge/AI-NL2SQL-176553)
+![LangGraph](https://img.shields.io/badge/LangGraph-Agent-1C3C3C)
+![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![AI](https://img.shields.io/badge/AI-Agent-00c853?style=flat)
-![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
-![LangGraph](https://img.shields.io/badge/LangGraph-Agentic%20Workflow-1C3C3C.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
-
-[快速开始](#quick-start) • [项目介绍](#project-introduction) • [项目亮点](#features) • [系统架构](#architecture) • [项目结构](#structure) • [常见问题](#faq) • [来源与许可](#license)
+[快速开始](#quick-start) • [核心能力](#features) • [功能截图](#screenshots) • [系统架构](#architecture) • [技术实现](#implementation) • [接口契约](#api)
 
 </div>
 
-**📢 说明**：这是一个可以直接跑起来的完整项目，不是只调用一次大模型接口的 Demo。
-
-它围绕电商数仓问数场景，先构建元数据知识库，再做字段、指标、字段取值的混合检索，随后用 `LangGraph` 编排多阶段问数流程，完成 SQL 生成、校验、修正、执行和前端流式展示。在此之上还实现了 JWT 登录与角色权限、多轮会话持久化、业务数据导入和 61 条用例的自动化评测回归。换句话说，这里覆盖的是 AI 应用从数据准备、检索增强、智能体编排、接口交付到前端联调的完整工程主线。
-
-> **来源与改编说明**：本项目为个人实践项目，初始版本与整体思路来源于 [ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 中的 [实战项目-电商问数](https://github.com/didilili/ai-agents-from-zero/tree/main/%E5%AE%9E%E6%88%98%E9%A1%B9%E7%9B%AE-%E7%94%B5%E5%95%86%E9%97%AE%E6%95%B0)，业务原型参考自尚硅谷「大模型智能体掌柜问数」。本仓库在其基础上重构了配置管理、补齐了可复现的启动文档，并完成开源工程化整理。原始代码版权归原作者所有，遵循 MIT 协议，详见 [来源与许可](#license)。
-
-[工作台使用指南](docs/workspace-guide.md) · [查看 20 张功能截图](docs/screenshots/README.md) · [指标与计算口径](docs/metric-semantics.md)
-
-![电商问数工作台，包含历史、收藏、组合提问和分类示例](docs/screenshots/workspace-home.png)
+![电商问数工作台，含分类示例、历史会话、收藏和管理员入口](docs/screenshots/workspace-home.png)
 
 <a id="project-introduction"></a>
 
-## 📖 项目介绍
+## 从一句经营问题到一张可核对的报表
 
-在真实问数场景里，业务同学通常不会写 SQL，数据分析同学也很难随时记住所有表结构、字段含义、指标口径和字段取值。单纯把自然语言问题直接交给大模型，很容易出现表选错、字段选错、指标理解错和 SQL 幻觉等问题。
+**“2025 年各渠道的销售额是多少？”** 在工作台输入这个问题，查看各渠道的排名和金额，再追问“只看华东，按月拆分”。如果某个月的表现异常，可以继续比较上月，检查哪些渠道或品类贡献了变化。
 
-`电商问数` 要解决的就是这个问题：
+核对结果时，展开 SQL 看时间范围与分组，打开「指标口径」确认销售额是否扣除退款，最后筛选明细并导出 CSV。仓库提供电商样例数仓、指标定义和评测用例，便于在本地复现这条分析路径。
 
-- 用户登录后用自然语言提问
-- 系统自动召回相关字段、指标和字段取值
-- 大模型基于上下文进行分步推理
-- 生成 SQL 并校验、执行，查询数据仓库
-- 以流式方式返回执行进度、查询结果与自然语言结论
+[工作台使用指南与 FAQ](docs/workspace-guide.md) · [指标与计算口径](docs/metric-semantics.md) · [评测方法与结果](docs/agent-validation.md) · [完整图集 · 25 张](docs/screenshots/README.md)
 
 <a id="features"></a>
 
-## ✨ 项目亮点
+## ✨ 核心能力
 
-- **检索 + 推理 + 生成，而不是模型直出 SQL**
-    - 先围绕问题召回相关字段、指标和值域，再组织上下文生成 SQL，整体链路更稳、更可控。
-- **面向企业问数场景的混合检索**
-    - `Qdrant` 负责字段和指标的语义召回。
-    - `Elasticsearch` 负责字段取值的全文检索。
-    - `MySQL` 负责保存完整、权威的结构化元数据。
-- **支持字段、指标、取值三类信息协同召回**
-    - 比单纯做表级或字段级检索更贴近真实企业分析流程。
-- **从检索到执行的完整可运行链路**
-    - 不停留在 Prompt 设计，而是会真实生成 SQL、执行查询，并以流式方式返回结果。
-- **JWT 登录与角色权限**
-    - `admin` 可用数据导入与全部明细；`analyst` 连接脱敏视图，客户敏感列物理不可见。登录失败响应统一文案，防用户名枚举。
-- **多轮问数与会话持久化**
-    - 每个会话持有 `thread_id`，追问（如「那华东呢」）由改写节点结合最近几轮历史改写成独立问题后进入检索与生成链路；会话历史通过 Postgres checkpointer 持久化，服务重启不丢失。
-- **工程化后端结构清晰**
-    - 基于 `FastAPI + LangGraph + Repository + Client Manager` 组织配置、客户端、仓储层、服务层与智能体流程，便于维护和扩展。
-- **配套评测回归**
-    - 61 条 NL2SQL 评测用例覆盖时间过滤、退款、渠道、多表关联、聚合排序、空结果等场景，报告可接入 CI 门禁。
+- **会话式问数**。用时间、指标和维度组合问题。系统结合历史补全追问，遇到歧义时可请求澄清，也能直接回答指标解释类问题。
+- **业务口径与 SQL 生成**。并行检索字段、字段取值、业务指标和相似 SQL 示例，筛选候选表与指标，补充关联条件后生成查询。
+- **可核对的分析结果**。工作台分步显示执行进度、SQL、表格、图表和文字解读。表格支持排序、筛选和 CSV 导出。
+- **变化归因**。围绕比较周期与基准，按维度拆解差异。贡献值用于定位变化来源，业务原因仍需结合活动、库存等外部证据判断。
+- **成员与数据管理**。管理员可创建或删除其他账号、导入业务数据、配置全站模型。分析师从脱敏视图查询数据。
+- **日常复用**。历史和收藏按账号区分。桌面端可收起侧栏，手机端可从菜单回到之前的会话。
 
-这套架构适用于以下场景：
+<a id="screenshots"></a>
 
-- 需要在 `LangGraph` 上构建有明确阶段划分的多节点 Agent 工作流。
-- 需要把 `MySQL`、`Qdrant`、`Elasticsearch` 与大模型协同到一个业务闭环中。
-- 需要比单次模型调用更可控的链路：先检索、再推理、最后生成并校验 SQL。
-- 需要对问数链路的每一层（数据层、检索层、智能体层、服务层、前端层）做出清晰的工程划分。
+## 🖼️ 功能截图
+
+> 截图来自隔离演示会话。图表和表格使用仓库样例数据及评测 SQL 计算，流程、解读、归因和管理操作使用演示回放。截图不包含真实用户凭据。
+
+### 提问、追问与归因
+
+![问数回答中的渠道对比、数据表格与解读](docs/screenshots/workspace-results.png)
+
+| 组合提问 | 继续追问 | 分析变化 |
+| --- | --- | --- |
+| ![组合时间、指标和维度](docs/screenshots/workspace-builder.png) | ![会话追问](docs/screenshots/workspace-followup.png) | ![比较基准与归因](docs/screenshots/workspace-diagnosis.png) |
+
+### 核对数据与管理工作台
+
+| 查看执行流程 | 核对 SQL | 筛选与导出 |
+| --- | --- | --- |
+| ![执行流程](docs/screenshots/workspace-flow.png) | ![SQL](docs/screenshots/workspace-sql.png) | ![筛选与导出](docs/screenshots/workspace-filter.png) |
+
+| 用户管理 | 工作台模型配置 |
+| --- | --- |
+| ![开通账号与成员列表](docs/screenshots/workspace-members.png) | ![主模型和轻量模型的配置表单](docs/screenshots/workspace-models.png) |
+
+[注册账号](docs/screenshots/workspace-register.png) · [删除成员](docs/screenshots/workspace-delete.png) · [使用说明](docs/screenshots/workspace-accounts.png) · [数据导入](docs/screenshots/workspace-data.png) · [移动端](docs/screenshots/README.md#移动端) · [全部截图](docs/screenshots/README.md)
 
 <a id="architecture"></a>
 
 ## 🏗️ 系统架构
 
-![电商问数系统架构图：前端通过 FastAPI 和 SSE 连接后端，LangGraph 问数智能体基于 Jieba、MySQL、Qdrant、Elasticsearch 和 LLM 完成召回、SQL 生成校验执行与结果返回](docs/images/shopkeeper-agent-system-architecture.svg)
+```mermaid
+flowchart TD
+    UI["React 工作台"] -->|JWT + 问题| API["FastAPI"]
+    API -->|按账号与角色隔离会话| G["LangGraph"]
+    G --> R["问题改写与意图识别"]
+    R -->|口径解释或信息不足| A["直接回答或请求澄清"]
+    R -->|变化分析| D["比较基准与维度拆解"]
+    R -->|数据查询| K["并行召回字段、取值、指标与 SQL 示例"]
+    K --> F["筛选表与指标，补充上下文"]
+    F --> S["生成 SQL"]
+    S --> V{"SQL 校验"}
+    V -->|可修正| C["修正 SQL"]
+    C --> V
+    V -->|通过| Q["按角色查询 MySQL"]
+    V -->|无法通过| E["失败说明"]
+    Q --> X["结果解读与图表"]
+    A & D & E & X -->|SSE| UI
+```
 
-项目围绕两条主线展开：
+### 问数链路中的数据
 
-| 主线             | 做什么                                                                   | 涉及模块                                     |
-| ---------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
-| 元数据知识库构建 | 抽取出数仓中的表、字段、指标和字段取值，写入结构化库、向量库和全文索引 | `MySQL` / `Qdrant` / `Elasticsearch` / `TEI` |
-| 自然语言问数     | 基于用户问题完成召回、上下文整理、SQL 生成校验执行，并把过程流式返回前端 | `LangGraph` / `FastAPI` / `SSE` / `React`    |
+| 阶段 | 数据来源 | 核对方法 |
+| --- | --- | --- |
+| 理解问题 | 本轮问题、会话历史、业务指标 | 看追问是否保留了上一轮的时间、地区和渠道 |
+| 检索知识 | MySQL 元数据、Qdrant 向量、Elasticsearch 取值索引 | 对照指标定义与问题中出现的业务名称 |
+| 执行查询 | 订单与退款事实表、时间及商品等维表 | 展开 SQL，检查日期字段、过滤条件、关联和分组 |
+| 解释结果 | 实际返回的行、汇总值及比较基准 | 核对表格与单位，必要时导出明细复算 |
 
-<a id="screenshots"></a>
+<a id="implementation"></a>
 
-## 📸 功能截图
+## 🛠️ 技术实现
 
-[浏览全部 20 张截图](docs/screenshots/README.md) · [移动端预览](docs/screenshots/README.md#移动端)
+| 模块 | 选型与职责 |
+| --- | --- |
+| 工作流 | LangGraph 管理分支、并行检索与会话状态，LangChain 接入 OpenAI 兼容模型 |
+| 混合检索 | TEI 提供中文向量，Qdrant 检索语义候选，Elasticsearch 检索字段取值 |
+| 数据访问 | SQLAlchemy 异步访问 MySQL，SQL 校验与数据库角色共同约束查询 |
+| 会话与缓存 | 可选 PostgreSQL 检查点保存跨轮状态，进程内缓存复用符合条件的独立首问 |
+| 接口与界面 | FastAPI 通过 SSE 返回进度和结果，React、TypeScript 与 Vite 构建工作台 |
+| 认证 | bcrypt 存储密码哈希，JWT 标识账号与角色，受保护请求再次检查账号状态 |
 
-> 截图来自本地前端的隔离演示会话。图表和表格使用仓库自带的样例数仓与评测 SQL 计算，执行流程、结果解读和归因文案为演示回放。
+### 一个容易算错的例子
 
-### 组合提问
-
-![选择时间、指标和维度组合问题](docs/screenshots/workspace-builder.png)
-
-### 查看问数结果
-
-![回答卡片中的图表、数据和解读](docs/screenshots/workspace-results.png)
-
-### 数据总览与导入
-
-![数据总览与导入模板](docs/screenshots/workspace-data.png)
-
-## 🛠️ 项目技术栈
-
-| 模块       | 技术                              | 作用                                           |
-| ---------- | --------------------------------- | ---------------------------------------------- |
-| 分析数仓   | `MySQL`                           | 模拟事实表、维度表和分析型查询环境             |
-| 元数据库   | `MySQL` / `SQLAlchemy`            | 保存表、字段、指标、字段指标关系等结构化元数据 |
-| 向量检索   | `Qdrant`                          | 保存字段和指标向量，支持语义召回               |
-| 全文检索   | `Elasticsearch`                   | 保存字段真实取值，支持关键词和值域检索         |
-| Embedding  | `TEI` / `BAAI/bge-large-zh-v1.5`  | 将字段、指标、问题等文本转成向量               |
-| 智能体编排 | `LangGraph`                       | 组织多阶段问数工作流                           |
-| 会话持久化 | `PostgreSQL` / LangGraph checkpointer | 按 `thread_id` 持久化多轮对话历史          |
-| 模型接入   | `LangChain`                       | 封装 LLM 与 Embedding 调用                     |
-| 后端接口   | `FastAPI`                         | 提供问数 API、依赖注入和生命周期管理           |
-| 认证鉴权   | `PyJWT` / `bcrypt`                | JWT 登录、角色门禁与令牌续期                   |
-| SQL 防护   | `sqlglot`                         | 只读白名单静态校验，拦截写操作与危险语句       |
-| 流式协议   | `SSE`                             | 实时返回节点进度、查询结果和错误消息           |
-| 前端       | `React` / `Vite` / `Tailwind CSS` | 提供聊天式问数界面和流程展示                   |
-| 日志追踪   | `ContextVar` / `loguru`           | 为并发请求注入 request_id，便于排查链路        |
-| 依赖管理   | `uv` / `pnpm`                     | 管理 Python 后端和前端依赖                     |
-
-<a id="structure"></a>
+“本月发生了多少退款”和“本月下单的订单退了多少钱”使用不同的时间条件。前者按退款发生时间筛选，后者需要先限定下单时间，再关联退款。核对时先看日期字段，再看是否对同一订单重复计数。详见[指标口径](docs/metric-semantics.md)。
 
 ## 📁 项目结构
 
 ```text
-qi-bao-nl2sql-agent/
-├── app/
-│   ├── agent/            # LangGraph 图、状态、上下文和各类节点
-│   ├── api/              # FastAPI 路由、依赖注入、生命周期和请求结构
-│   ├── clients/          # MySQL、Qdrant、Elasticsearch、Embedding 客户端管理
-│   ├── conf/             # 配置 dataclass 与配置加载工具
-│   ├── core/             # 日志、request_id 上下文、SQL 防护等通用能力
-│   ├── entities/         # 更贴近业务语义的数据对象
-│   ├── models/           # SQLAlchemy ORM 模型
-│   ├── prompt/           # Prompt 加载工具
-│   ├── repositories/     # MySQL、Qdrant、Elasticsearch 数据访问层
-│   ├── scripts/          # 元数据构建、fixtures 生成、评测、生产初始化等脚本
-│   └── services/         # 元数据构建、问数查询和数据导入服务
-├── conf/                 # app_config.yaml、meta_config.yaml
-├── docker/               # Docker Compose（开发/生产）、MySQL 初始化 SQL、Caddy 配置、Embedding 挂载目录
-├── docs/                 # README 引用的架构图、界面截图与设计文档
-├── evals/                # NL2SQL 评测用例（nl2sql_cases.jsonl）与报告输出
-├── frontend/             # React + Vite + Tailwind CSS 前端项目
-├── prompts/              # SQL 生成、修正、过滤等 Prompt 模板
-├── tests/                # pytest 单元测试（SQL 防护、检索、导入、会话等）
-├── .env.example          # 环境变量模板（大模型 Key 与数据库连接）
-├── main.py               # FastAPI 应用入口
-├── run_server.py         # 本地开发启动器（Windows 事件循环适配）
-└── pyproject.toml        # Python 项目依赖与工具配置
+app/
+├── agent/          LangGraph 工作流、检索、指标和节点
+├── api/            认证、问数、数据概览与导入接口
+├── core/           SQL 校验、缓存、模型配置和用量统计
+├── repositories/   MySQL、Qdrant 和 Elasticsearch 访问
+├── services/       问数服务与流式输出
+└── scripts/        账号初始化、知识构建与评测
+conf/               服务配置、数仓元数据与相似 SQL 示例
+prompts/            问题改写、SQL 生成、修正与归因提示词
+frontend/           工作台与前端测试
+docker/             基础服务、样例 SQL 与部署配置
+evals/              通用用例、业务口径用例
+tests/              后端测试
+docs/               使用指南、截图与验收记录
 ```
 
 <a id="quick-start"></a>
 
 ## 🚀 快速开始
 
-当前仓库已经包含一套可直接启动的本地开发环境，你可以按照以下顺序启动项目。
-
 ### 1. 准备环境
 
-| 依赖 | 版本要求 | 说明 |
-| --- | --- | --- |
-| Python | `>= 3.12` | 开发环境为 3.14 |
-| uv | 最新稳定版 | Python 依赖管理 |
-| Docker + Compose | 支持 `compose` 子命令 | 运行 MySQL / PostgreSQL / Elasticsearch / Qdrant / TEI |
-| Node.js | `>= 18` | 前端构建 |
-| pnpm | `>= 10`（`corepack enable` 可直接启用） | 前端依赖管理，版本由 `package.json` 的 `packageManager` 锁定 |
-
-> 首次启动需要拉取约 1.5 GB 镜像，并额外下载 1.3 GB 嵌入模型，请预留磁盘空间与下载时间。
-
-### 2. 克隆项目
+准备 Python 3.12 或更高版本、uv、Docker Compose、Node.js 24 和 pnpm 10。以下示例在仓库根目录执行。首次运行需要下载容器镜像与中文向量模型。
 
 ```bash
 git clone https://github.com/qi-bao258/qi-bao-nl2sql-agent.git
 cd qi-bao-nl2sql-agent
-```
-
-### 3. 安装后端依赖
-
-```bash
 uv sync
-```
-
-### 4. 配置环境变量
-
-```bash
 cp .env.example .env
 ```
 
-编辑 `.env`，至少填写大模型 Key：
+PowerShell 可用 `Copy-Item .env.example .env`。已有配置的环境请保留原文件。
 
-```bash
-LLM_API_KEY=your_real_api_key
-```
+### 2. 设置账号与模型
 
-`.env` 同时被两处读取：后端通过 `python-dotenv` 加载（`app/conf/app_config.py`），Docker Compose 通过 `--env-file` 加载。因此数据库账号与端口**只维护这一份**，两端自动一致。
+首次部署前编辑 `.env`。将 `AUTH_ADMIN_PASSWORD` 和 `AUTH_ANALYST_PASSWORD` 取消注释并分别设置密码。初始化脚本只创建缺失的种子账号，修改变量不会重置已有账号。
 
-| 变量 | 默认值 | 用途 |
-| --- | --- | --- |
-| `LLM_API_KEY` | 无 | 大模型 API Key，必填 |
-| `APP_ENV` | `dev` | 运行环境；`prod` 下缺 `JWT_SECRET` 会拒绝启动 |
-| `JWT_SECRET` | 空 | JWT 签名密钥；dev 未配置时用随机临时密钥（重启即失效），生产必须显式配置 |
-| `DB_HOST` | `localhost` | 后端连接 MySQL 的主机 |
-| `DB_PORT` | `3306` | 后端连接端口，同时作为容器端口映射；宿主 3306 被本机 MySQL 占用时改为 `13306` 等 |
-| `DB_USER` | `shopkeeper` | 应用数据库账号（须具备 meta/dw 的读写权限，导入功能依赖） |
-| `DB_PASSWORD` | `change_me_local_only` | 应用数据库口令 |
-| `MYSQL_ROOT_PASSWORD` | `change_me_root` | 容器 root 口令，仅容器初始化使用 |
-| `DW_DB_USER` / `DW_DB_PASSWORD` | 空 | 数仓只读账号（仅 `SELECT`），未配置时回退 `DB_USER` |
-| `DW_WRITE_DB_USER` / `DW_WRITE_DB_PASSWORD` | 空 | 数据导入专用写账号，未配置时回退 `DB_USER` |
-| `DW_ANALYST_DB_USER` / `DW_ANALYST_DB_PASSWORD` | `dw_analyst` | analyst 角色专用连接（指向脱敏视图 schema `dw_analyst`） |
-| `CHECKPOINT_DB_URL` | 空 | LangGraph 会话持久化连接串；为空时回退进程内 `InMemorySaver`（重启即丢） |
-| `QDRANT_HOST` / `QDRANT_PORT` | `localhost` / `6333` | Qdrant 连接地址 |
-| `ES_HOST` / `ES_PORT` / `ES_INDEX_NAME` | `localhost` / `9200` / `value_index` | Elasticsearch 连接地址与索引名 |
-| `EMBEDDING_HOST` / `EMBEDDING_PORT` | `localhost` / `8081` | TEI 嵌入服务地址 |
-| `CORS_ORIGINS` | 空 | 前后端跨域部署时声明允许的前端来源（逗号分隔），同域/代理部署无需配置 |
+| 配置项 | 使用说明 |
+| --- | --- |
+| `DB_USER`、`DB_PASSWORD`、`MYSQL_ROOT_PASSWORD` | 示例中的 `didilili` 与样例 SQL 的授权对象配套。更换用户名时同步调整授权。已有数据卷沿用原凭据 |
+| `DW_DB_USER`、`DW_DB_PASSWORD` | 配置独立的数仓只读用户。未配置时回退到应用数据库连接，回退账号可能有写权限 |
+| `DW_WRITE_DB_USER`、`DW_WRITE_DB_PASSWORD` | 数据导入专用连接。未指定时复用应用数据库连接 |
+| `JWT_SECRET`、`APP_ENV` | 生产环境设置 `APP_ENV=prod` 和独立的随机签名密钥。开发环境不填密钥时重启会使旧令牌失效 |
+| `ALLOW_REGISTRATION` | 开发默认开启，生产默认关闭。设为 `false` 后仅管理员可创建账号 |
+| `CHECKPOINT_DB_URL` | 可选的 PostgreSQL 连接，用于跨重启保存多轮状态。基础 Compose 的宿主端口为 15432 |
 
-> 以上默认口令仅用于本地开发环境，请勿用于公网或生产部署。
+#### 在工作台填写 API Key
 
-如需启用多轮会话持久化（推荐，本地开发也建议配置），在 `.env` 中加入：
+启动后以管理员身份打开 **侧栏 → 模型配置**，或从 **使用说明 → 账号与模型** 直接进入。
 
-```bash
-CHECKPOINT_DB_URL=postgresql://langgraph:langgraph_ckpt@localhost:15432/langgraph
-```
+1. 核对服务地址和模型 ID，填写主模型 API Key。轻量模型留空时复用主模型。如需独立密钥，取消「共用主模型密钥」。
+2. 点击「测试连接」验证服务，可能产生调用费用。点击「保存工作台配置」后，对所有成员的后续网页问数生效。保存只检查格式。
+3. 已保存的密钥不会回显。同一服务留空可沿用原密钥，切换服务地址时需要重新填写。选择「恢复服务器环境配置」可取消网页覆盖项。
 
-账号口令对应 `docker/docker-compose.yaml` 中 Postgres 服务的默认值，可用 `CHECKPOINT_DB_PASSWORD` 覆盖。
+#### 通过环境变量配置
 
-默认对接硅基流动，配置位于 `conf/app_config.yaml`：
+默认服务地址和模型名称见 [conf/app_config.yaml](conf/app_config.yaml)。`LLM_API_KEY` 用于服务器默认模型和在线评测，`LLM_FAST_MODEL` 用于改写、分类等轻量任务。`LLM_ALLOWED_URLS` 可追加经批准的 OpenAI 兼容 HTTPS 基础地址，多个地址用英文逗号分隔。修改环境变量后重启后端。
 
-```yaml
-llm:
-  model_name: zai-org/GLM-5.3-Flash
-  api_key: ${oc.env:LLM_API_KEY}
-  base_url: https://api.siliconflow.cn/v1
-```
+**网页保存的配置优先于环境配置。** 命令行评测仍读取服务器配置。向量检索使用独立的 TEI 服务。
 
-如需使用其他兼容 OpenAI 接口的平台，修改 `model_name` 与 `base_url` 即可。若报 `Model disabled`，说明该模型已被上游下线，可用 `GET /v1/models` 查询当前账号可用的模型名。
-
-### 5. 准备 Embedding 模型
-
-`TEI` 容器需要加载 `BAAI/bge-large-zh-v1.5`。模型目录体积约 1.3 GB（其中 `pytorch_model.bin` 单文件 1.2 GB），已通过 `.gitignore` 排除，不会随仓库分发，需自行下载到挂载路径：
+### 3. 启动样例数仓和检索服务
 
 ```bash
 uv run hf download BAAI/bge-large-zh-v1.5 --local-dir docker/embedding/bge-large-zh-v1.5
+docker compose --env-file .env -f docker/docker-compose.yaml up -d
+docker compose --env-file .env -f docker/docker-compose.yaml ps
 ```
 
-国内网络直连 `huggingface.co` 容易超时，使用镜像站：
+等待 [TEI 健康检查](http://127.0.0.1:8081/health) 返回 HTTP 200，并确认 MySQL、Qdrant、Elasticsearch 已就绪。MySQL 只在空数据卷执行样例初始化脚本。使用已有数据库前先核对数据和授权，避免重新导入会重建表的样例 SQL。
 
-```bash
-HF_ENDPOINT=https://hf-mirror.com uv run hf download BAAI/bge-large-zh-v1.5 --local-dir docker/embedding/bge-large-zh-v1.5
-```
-
-Windows PowerShell 写法：
-
-```powershell
-$env:HF_ENDPOINT = "https://hf-mirror.com"
-uv run hf download BAAI/bge-large-zh-v1.5 --local-dir docker/embedding/bge-large-zh-v1.5
-```
-
-下载完成后确认目录中存在 `config.json` 与 `pytorch_model.bin`。缺少 `config.json` 时，`embedding` 容器会因 `config.json not found` 反复重启。
-
-### 6. 启动 Docker 基础服务
-
-```bash
-docker compose -f docker/docker-compose.yaml --env-file .env up -d
-```
-
-> `--env-file .env` 不可省略。Compose 的 project directory 是 `docker/`，默认只读 `docker/.env`；不加该参数时，端口与数据库账号会回落到默认值，与 `.env` 里的配置不一致。
-
-默认端口：
-
-| 服务          | 宿主端口 | 说明 |
-| ------------- | -------- | ---- |
-| MySQL         | `3306`   | 可用 `DB_PORT` 覆盖（本机 3306 被占用时建议 `13306`） |
-| PostgreSQL    | `15432`  | LangGraph 会话持久化（AsyncPostgresSaver） |
-| Elasticsearch | `9200`   | 单节点，关闭安全认证 |
-| Kibana        | `5601`   | 可选，用于查看索引 |
-| Qdrant        | `6333`   | HTTP，`6334` 为 gRPC |
-| Embedding     | `8081`   | TEI，CPU 模式 |
-
-`docker/mysql/` 下的初始化 SQL（`meta.sql`、`dw.sql`、`dw_roles.sql`、`ops.sql`）只在 **MySQL 数据卷为空时**执行。若复用了旧数据卷，初始化会被跳过，`meta` 库可能不存在，表现为第 7 步构建时报错。此时先清理数据卷再重建：
-
-```bash
-docker compose -f docker/docker-compose.yaml --env-file .env down -v
-docker compose -f docker/docker-compose.yaml --env-file .env up -d
-```
-
-> `down -v` 会同时删除 MySQL、PostgreSQL、Elasticsearch、Qdrant 的数据卷，仅用于本地重置。
-
-`embedding` 服务首次启动需要预热模型，CPU 环境下约 1~2 分钟。预热期间 `8081` 端口能建立 TCP 连接但不返回响应，属正常现象，不是服务挂死。确认就绪：
-
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8081/health
-```
-
-返回 `200` 后再继续下一步。
-
-### 7. 初始化认证与构建元数据知识库
-
-先初始化认证与数仓角色（幂等脚本，可重复执行）：
+### 4. 初始化账号与元数据
 
 ```bash
 uv run python -m app.scripts.init_prod_auth
-```
-
-该脚本完成两件事：
-
-- 在 `meta` 库建 `app_user` 表并种子两个账号：`admin` / `analyst`（密码从环境变量 `AUTH_ADMIN_PASSWORD` / `AUTH_ANALYST_PASSWORD` 读取，默认 `admin123` / `analyst123`，仅限本地演示）。
-- 在 `dw` 库建 `dw_analyst` schema + 7 张脱敏视图与 `dw_analyst` 角色账号，analyst 连接只能看到脱敏视图，PII 列物理不存在。
-
-再构建元数据知识库：
-
-```bash
 uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml
 ```
 
-这一步会把表字段元数据写入 MySQL，把字段和指标向量写入 Qdrant，并把字段真实取值写入 Elasticsearch。
+第一条命令创建用户表、种子账号和分析师视图，需要 MySQL 管理权限。它还会将含有分析师数据库口令的 DDL 写入 `docker/mysql/dw_roles.sql`，提交前请排除本地生成的变更。第二条命令构建元数据与检索索引，首次运行请等待完成。
 
-#### 数仓 fixtures 再生成（可选）
+### 5. 启动前后端
 
-数仓演示数据由固定种子的生成器产出（7 个连续季度 2025Q1~2026Q3，含渠道维度表 `dim_channel`、退款事实表 `fact_refund`，可重复生成）：
-
-```bash
-# 只重新生成 docker/mysql/dw.sql（供全新部署的 MySQL 容器初始化）
-uv run python -m app.scripts.generate_dw_fixtures
-
-# 同时把生成结果直接应用到当前运行中的 MySQL（本地联调，免重建容器）
-uv run python -m app.scripts.generate_dw_fixtures --apply
-```
-
-应用后需要重建元数据知识库（上一条命令），新表/新指标才会进入召回索引。
-
-### 8. NL2SQL 评测回归（可选）
-
-```bash
-# 通用评测（61 条用例，走完整问数链路，含 LLM 调用）
-uv run python -m app.scripts.run_eval
-
-# 冒烟：只跑前 N 条
-uv run python -m app.scripts.run_eval --limit 5
-
-# 按标签过滤（时间过滤/退款/渠道/多表关联/聚合排序/空结果）
-uv run python -m app.scripts.run_eval --tags 退款,渠道
-
-# 独立业务口径评测（含跨期退款、复购率、客单价等）
-uv run python -m app.scripts.run_eval --cases evals/metric_cases.jsonl
-
-# 使用已有报告在当前只读数仓重新执行 SQL，不调用模型
-uv run python -m app.scripts.run_eval --replay-report evals/reports/<报告文件>.json
-
-# 调整并发度与报告目录
-uv run python -m app.scripts.run_eval --concurrency 3 --report-dir evals/reports
-
-# 只重跑上次报告中的 fail/error 用例
-uv run python -m app.scripts.run_eval --retry-report evals/reports/<报告文件>.json
-```
-
-通用集包含 61 条用例，[业务口径集](evals/metric_cases.jsonl)另含 6 条。示例召回使用独立文件 conf/sql_examples.jsonl。运行器比较行值和重复次数，允许一致的列别名、列顺序变化。标记 order_sensitive 的用例必须按参考顺序返回。可验证的时间与名次展示差异会记录在 presentation。重放按当前数据重新计算，不能替代重新调用模型的全量评测。
-
-报告保存在 evals/reports/，含 SQL、差异摘要、延迟分位数、模型调用数及供应商返回的 Token 用量。失败会以非零码退出。报告可能包含业务数据，请限制访问范围。详见[指标口径](docs/metric-semantics.md)和[运行与验收](docs/agent-validation.md)。
-
-### 9. 启动后端
+终端一启动 API。Windows 推荐使用仓库的启动器以兼容异步 PostgreSQL 连接。
 
 ```bash
 uv run python run_server.py
 ```
 
-> Windows 下 uvicorn 默认使用 ProactorEventLoop，与 psycopg 异步模式（会话持久化依赖）不兼容，`run_server.py` 会注入 SelectorEventLoop 工厂；非 Windows 平台无此限制，生产环境直接用 `uvicorn main:app --workers 2` 启动（见 `Dockerfile`）。
-
-后端启动后：
-
-- 页面接口基址：`http://127.0.0.1:8000`
-- 无鉴权健康探针：`GET /healthz`
-
-主要接口一览（除 `/healthz` 与登录外均需 JWT）：
-
-| 接口 | 方法 | 说明 |
-| --- | --- | --- |
-| `/api/auth/login` | POST | 用户名密码换 JWT |
-| `/api/auth/refresh` | POST | 有效旧令牌换新令牌（滚动续期） |
-| `/api/auth/me` | GET | 当前登录用户信息 |
-| `/api/query` | POST | 自然语言问数，SSE 流式返回 |
-| `/api/dw/overview` | GET | 数仓各表行数与样例（数据总览弹窗） |
-| `/api/import/targets` / `/api/import/{target}` / `/api/import/logs` | GET / POST | CSV/XLSX 数据导入（仅 admin） |
-
-问数请求示例：
-
-```json
-{
-    "query": "统计华北地区的销售总额",
-    "thread_id": "可选，同一 thread_id 延续多轮对话"
-}
-```
-
-SSE 消息类型：
-
-| 类型       | 含义         |
-| ---------- | ------------ |
-| `progress` | 节点执行进度 |
-| `result`   | 查询结果与实际执行的 SQL |
-| `summary`  | 自然语言结论 |
-| `error`    | 全局异常消息 |
-
-### 10. 启动前端
+终端二从仓库根目录启动前端。
 
 ```bash
 cd frontend
-corepack pnpm install
+corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-页面地址：`http://127.0.0.1:5173`，使用种子账号登录（默认 `admin` / `admin123` 或 `analyst` / `analyst123`）。
+打开 [电商问数工作台](http://127.0.0.1:5173/)。后端提供 [健康检查](http://127.0.0.1:8000/healthz) 和 [交互式 API 文档](http://127.0.0.1:8000/docs)。Vite 默认将 `/api` 代理到本机 8000 端口，修改端口请参考 [frontend/.env.example](frontend/.env.example)。
 
-前端通过 Vite 代理把 `/api` 转发到后端，默认目标为 `http://127.0.0.1:8000`。若后端换了端口（例如 8000 被其他服务占用后改用 8001），修改前端环境变量：
+### 6. 登录与第一次问数
 
-```bash
-cd frontend
-cp .env.example .env
-```
+| 账号 | 能做什么 |
+| --- | --- |
+| `admin` | 查看完整数据、导入订单、创建或删除其他用户、设置模型 |
+| `analyst` 或自助注册账号 | 查询脱敏数据、追问、查看图表、导出结果和收藏问题 |
 
-```bash
-VITE_DEV_PROXY_TARGET=http://127.0.0.1:8001
-```
+初次登录使用第 2 步设置的密码。未自定义时，初始化脚本的本地演示密码分别为 `admin123` 和 `analyst123`，切勿用于公开环境。开放注册时，任何新注册成员都可以使用共享分析数据和模型额度。
 
-> 前端以 pnpm 为唯一包管理器（`package.json` 已声明 `packageManager` 为 pnpm 10）。混用 npm 会额外生成 `package-lock.json`，与 `pnpm-lock.yaml` 冲突。
+在「数据总览」确认时间范围，打开「使用说明 → 组合提问」，选择时间、指标和维度。点击「填入输入框」，按 Enter 发送。更多操作见[工作台指南](docs/workspace-guide.md)。
 
-## 🌐 生产部署（可选）
+<a id="security"></a>
 
-本地验证通过后，仓库提供一套容器化生产方案：
+## 🛡️ 账号与数据边界
 
-```bash
-# 1. 构建前端静态产物
-cd frontend && corepack pnpm build
+- 管理员删除成员时须输入**操作者自己的密码**，不能从成员列表删除当前账号。被删除账号的旧令牌不能再发起请求。浏览器历史、服务器检查点、审计记录与业务数据仍可能保留。
+- 历史会话与收藏保存在当前浏览器，最多保留最近 50 个会话。换设备后不会自动同步。
+- 网页密钥默认加密保存在后端用户目录 `.shopkeeper/models`。密文与主密钥位于同一目录，请限制目录及备份访问权限。可通过 `SHOPKEEPER_MODEL_DIR` 指定仓库外目录。
+- 模型服务可能接收问题、上下文和查询结果。仅使用已批准的服务，远程访问启用 HTTPS，代理日志排除 `Authorization`、`X-Model-Key` 和 `X-Model-Fast-Key`。
 
-# 2. 在 .env 中配置生产必填项：APP_ENV=prod、JWT_SECRET、CHECKPOINT_DB_URL、
-#    数据库与 LLM 的生产口令，可选 SITE_ADDRESS（生产域名）
-
-# 3. 启动生产栈（backend + caddy 叠加在基础服务之上）
-cd docker
-docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
-```
-
-该方案的行为：
-
-- `backend` 服务基于根目录 `Dockerfile`（Python 3.12-slim + uv），以 `uvicorn --workers 2` 多进程启动，`/healthz` 作容器 healthcheck。
-- `caddy` 负责 TLS 终止、前端静态托管（`frontend/dist`）与 `/api` 反代；`SITE_ADDRESS` 填生产域名时自动申请 Let's Encrypt 证书，填 `localhost` 时自动自签。
-- MySQL / PostgreSQL / Elasticsearch / Qdrant / Embedding 的端口全部收敛到 `127.0.0.1`，不对局域网暴露。
-
-此外，前端也支持部署到 Cloudflare Workers（`frontend/wrangler.jsonc` + `worker/bridge.ts`，静态资源 + WebSocket 桥接本地后端），适用于后端留在本机、前端上公网的场景：
+## ✅ 测试与评测
 
 ```bash
-cd frontend
-npx wrangler deploy
-# 本地后端通过桥接客户端连到 Worker：
-uv run python app/scripts/cf_bridge_client.py wss://<你的 Worker 域名>/ws
+uv run python -m pytest -q
+uv run ruff check app tests
+corepack pnpm --dir frontend test
+corepack pnpm --dir frontend run build
 ```
 
-<a id="faq"></a>
+本次账号、模型与使用说明更新后，**后端 202 项、前端 6 项测试通过**，Ruff、TypeScript 和 Vite 构建通过。模型接口测试使用模拟服务。
 
-## ❓ 常见问题
+| 历史在线验收 | 结果 | 说明 |
+| --- | ---: | --- |
+| 通用问数首次运行 | 54 / 61 | 首次生成并执行 |
+| 同一批 SQL 只读复核 | 57 / 61 | 复核排序、额外列与结果表达差异 |
+| 剩余用例定向复测 | 4 / 4 | 仅重新生成剩余四条 |
+| 业务指标专项 | 6 / 6 | 独立验证复购、退款和件单价等口径 |
 
-| 现象 | 原因 | 处理 |
+以上在线数据来自此前的[评测记录](docs/agent-validation.md)。本次没有重新运行全量在线评测。复现时先配置服务端密钥，以下命令会调用模型并消耗额度。
+
+```bash
+uv run python -m app.scripts.run_eval --limit 5
+uv run python -m app.scripts.run_eval
+uv run python -m app.scripts.run_eval --cases evals/metric_cases.jsonl
+```
+
+## 🐳 容器化部署
+
+完成数据库与索引初始化，构建前端静态文件，并在 `.env` 中配置生产凭据、`APP_ENV=prod`、`JWT_SECRET` 和 `SITE_ADDRESS`。生产叠加文件使用 Compose 的 `!override`，请先执行配置检查。
+
+```bash
+corepack pnpm --dir frontend run build
+docker compose --env-file .env -f docker/docker-compose.yaml -f docker/docker-compose.prod.yaml config --quiet
+docker compose --env-file .env -f docker/docker-compose.yaml -f docker/docker-compose.prod.yaml up -d --build
+```
+
+[生产 Compose](docker/docker-compose.prod.yaml) 添加 FastAPI 后端与 Caddy，将工作台模型设置保存到 `model_settings` 卷。多进程部署时查询缓存和导入后的缓存失效通知仅在进程内共享。需要即时一致性时关闭 `query_cache.enabled`。
+
+<a id="api"></a>
+
+## 🔌 接口契约
+
+健康检查、注册开关查询、登录和开放时的注册可匿名访问。其余下表接口通过 `Authorization: Bearer <token>` 认证。
+
+| 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `bind: Only one usage of each socket address` | 宿主 3306 已被本机 MySQL 服务占用 | 在 `.env` 设 `DB_PORT=13306`，容器映射与后端连接会同步变化 |
-| 构建元数据时报 `Unknown database 'meta'` | 复用了非空 MySQL 数据卷，initdb 脚本被跳过 | `docker compose -f docker/docker-compose.yaml --env-file .env down -v` 后重新 `up -d` |
-| `embedding` 反复重启，日志报 `config.json not found` | 模型目录为空或下载未完成 | 按第 5 步重新下载，确认 `config.json` 与 `pytorch_model.bin` 存在 |
-| 请求 `8081/health` 无响应 | TEI 正在预热模型 | 等待 1~2 分钟，返回 `200` 后再继续 |
-| LLM 调用返回 `Model disabled` | 配置的模型已被上游下线 | 用 `GET /v1/models` 查可用模型，修改 `model_name` |
-| `uv sync` 长时间无进展 | 环境变量 `HTTP_PROXY` 劫持了下载 | 清除代理变量后重试，或改用国内镜像源 |
-| 问数结果为空或字段选错 | 元数据知识库未构建 | 执行第 7 步，并确认 MySQL、Qdrant、Elasticsearch 三处均有数据 |
-| 登录后 analyst 问数报错 | 未执行 `init_prod_auth`，`dw_analyst` schema 不存在 | 执行 `uv run python -m app.scripts.init_prod_auth`（幂等） |
-| 多轮追问在重启后丢失上下文 | 未配置 `CHECKPOINT_DB_URL`，回退到进程内 `InMemorySaver` | 按第 4 步配置 Postgres 连接串并确认 `postgres` 容器在运行 |
+| GET | `/healthz`、`/api/auth/options` | 服务状态、注册开关 |
+| POST | `/api/auth/login`、`/api/auth/register` | 登录或注册分析师并获取令牌 |
+| GET / POST | `/api/auth/me`、`/api/auth/refresh` | 分别获取当前身份、续签令牌 |
+| GET / POST | `/api/auth/users` | 管理员查看成员、创建账号 |
+| DELETE | `/api/auth/users/{username}` | 管理员提交目标 `account_id` 和自身密码，删除其他账号 |
+| GET | `/api/models/options` | 查看可选服务和配置状态 |
+| POST | `/api/models/workspace/test` | 管理员测试模型连接 |
+| PUT / DELETE | `/api/models/workspace` | 管理员保存或恢复模型配置 |
+| POST | `/api/query`、`/api/feedback` | 发起流式问数、提交结果反馈 |
+| GET | `/api/dw/overview`、`/api/import/targets` | 查看数据概览和导入目标 |
+| POST / GET | `/api/import/{target}`、`/api/import/logs` | 管理员导入文件、查看导入记录 |
+
+向 `/api/query` 发送 JSON。继续追问时沿用 `thread_id`，切换话题时使用新值。响应类型为 `text/event-stream`。
+
+```json
+{
+  "query": "2025 年各渠道的销售额是多少？按销售额降序排列。",
+  "thread_id": "channel-demo-01"
+}
+```
 
 ## 🚧 能力边界
 
-本项目聚焦智能问数链路本身，生产治理能力仅覆盖其中已实现的部分，以下能力仍未包含：
-
-- 多租户隔离
-- 查询缓存、限流和性能治理
-- 监控告警、链路追踪平台和灰度发布
-- 分布式横向扩展（会话持久化依赖单实例 Postgres）
-
-已实现的部分：
-
-- 用户登录、角色权限（JWT + admin/analyst 双角色）与数据脱敏（analyst 走 `dw_analyst` 脱敏视图）
-- 跨进程的会话持久化（Postgres checkpointer，配置 `CHECKPOINT_DB_URL` 即启用）
-- 自动化评测回归（61 条用例 + JSON 报告 + 非零退出码）
-
-本项目刻意把范围收在「检索 → 推理 → SQL 生成与校验 → 流式返回」这条主链路上，并在此基础上补齐登录权限、会话记忆与评测回归：把每一层的职责划分清楚、把链路真正跑通并可验证，为后续接入更多企业级能力留出清晰边界。
-
-## ⚠️ 安全提示
-
-本项目会执行大模型生成的 SQL。链路已内置多层防护，但仍需正确的部署姿势配合：
-
-- **认证主门禁**：所有业务接口统一走 JWT 登录（`/api/auth/login` 签发，默认 24h 有效，支持滚动续期），除登录与 `/healthz` 外的所有接口都要求携带有效令牌。
-- **SQL 只读白名单**：执行与校验前经 `app/core/sql_guard.py` 静态校验，仅放行单条 SELECT（含 UNION/CTE），拒绝写操作、多语句、注释、`INTO OUTFILE` 与危险函数（`sleep`/`benchmark` 等）。
-- **执行边界**：SQL 执行带超时（默认 15s）与最大返回行数（默认 500），配置见 `conf/app_config.yaml` 的 `sql` 段。
-- **修正闭环**：校验失败最多自动修正 2 次后进入兜底节点，以结构化错误收尾，不会无限重试。
-- **纵深防御**：后端连接 `dw` 库默认走只读账号（`DW_DB_USER`/`DW_DB_PASSWORD`，仅 `GRANT SELECT`），即使上游防线全部失守，数据库层也拒绝任何写操作；未配置时回退到通用账号 `DB_USER`。数据导入走独立的写账号（`DW_WRITE_DB_USER`），与问数只读链路隔离。
-- **数据脱敏**：`analyst` 角色通过 `dw_analyst` schema 下的同名视图访问数仓，客户姓名等 PII 列在视图层被脱敏或剔除，LLM 生成的 SQL 无需任何改动。
-- **审计日志**：登录成功/失败、问数执行等关键动作写入审计日志；登录失败统一返回同一句 401 文案，防用户名枚举。
-
-- 数据库默认绑定本地端口，公网部署请使用生产栈（中间件端口收敛至 `127.0.0.1`，Caddy 提供 TLS），或自行加 TLS 与网络访问控制。
-- 种子账号默认口令（`admin123` / `analyst123`）与 `.env` 中的默认口令均为公开占位值，请勿用于任何可被外部访问的环境。
+样例数仓覆盖订单、退款及相关维度。利润、广告回报和访问转化率需要额外的成本、投放或流量数据。图表最多展示前 20 行，筛选表格只影响当前结果与导出。重要经营判断请核对 SQL、时间范围和原始数据。
 
 <a id="license"></a>
 
-## 📄 来源与许可
+## 来源与授权
 
-本项目采用 [MIT License](LICENSE)。
+本项目基于 [didilili/ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 的「实战项目-电商问数」改编，业务原型参考尚硅谷「大模型智能体掌柜问数」课程。保留原作者 `Copyright (c) 2026 didilili` 声明，代码采用 [MIT License](LICENSE)。
 
-- 初始版本与项目思路来源于 [ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 的「实战项目-电商问数」，业务原型参考尚硅谷「大模型智能体掌柜问数」课程。
-- 依据 MIT 协议，原始版权声明（`Copyright (c) 2026 didilili`）已在 [LICENSE](LICENSE) 中完整保留，本仓库的修改同样以 MIT 协议发布。
-- `docker/elasticsearch/plugins/elasticsearch-analysis-ik-8.19.10.zip` 为 [elasticsearch-analysis-ik](https://github.com/infinilabs/analysis-ik) 中文分词插件，遵循 Apache-2.0 协议。
-
-## 🙏 致谢
-
-- [LangGraph](https://github.com/langchain-ai/langgraph) / [LangChain](https://github.com/langchain-ai/langchain)：智能体编排与模型接入
-- [Qdrant](https://github.com/qdrant/qdrant) / [Elasticsearch](https://github.com/elastic/elasticsearch)：向量检索与全文检索
-- [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) / [BAAI/bge-large-zh-v1.5](https://huggingface.co/BAAI/bge-large-zh-v1.5)：嵌入服务与中文向量模型
-- [FastAPI](https://github.com/fastapi/fastapi) / [Vite](https://github.com/vitejs/vite)：后端接口与前端构建
+随仓库提供的 [Elasticsearch IK 中文分词插件](https://github.com/infinilabs/analysis-ik) 遵循 Apache-2.0 协议。中文向量模型 [BAAI/bge-large-zh-v1.5](https://huggingface.co/BAAI/bge-large-zh-v1.5) 需单独下载。

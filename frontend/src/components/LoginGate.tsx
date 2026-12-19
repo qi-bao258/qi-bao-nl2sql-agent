@@ -8,7 +8,7 @@
 import { MarketArt } from "./MarketArt";
 import { LogOut, Store, Eye, EyeOff } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { loadAuth, login as loginApi, logout, onUnauthorized, type AuthState } from "../lib/auth";
+import { API_BASE_URL, loadAuth, login as loginApi, logout, onUnauthorized, type AuthState } from "../lib/auth";
 import { cn } from "../lib/format";
 
 export function LoginGate({ children }: { children: ReactNode }) {
@@ -16,6 +16,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
     // 任何接口 401（令牌过期/被吊销）都回到登录页
     useEffect(() => onUnauthorized(() => setAuth(null)), []);
+
+    // 其他设备删除账号后，重新打开工作台时不再展示旧的本地会话。
+    useEffect(() => {
+        if (!auth) return;
+        const controller = new AbortController();
+        fetch(API_BASE_URL + "/api/auth/me", {
+            headers: { Authorization: "Bearer " + auth.token }, signal: controller.signal,
+        }).then(r => {
+            if (r.status === 401 && loadAuth()?.token === auth.token) logout();
+        }).catch(() => { /* 网络暂时不可用时保留登录态 */ });
+        return () => controller.abort();
+    }, [auth?.token]);
 
     // 其他标签页切换账号时，同步重建当前会话视图。
     useEffect(() => {
@@ -44,6 +56,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
 /** 登录页不展示默认凭据。 */
 function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
+    const [register, setRegister] = useState(false);
+    const [enabled, setEnabled] = useState(false);
+    const [confirm, setConfirm] = useState("");
+    useEffect(() => {
+        fetch(API_BASE_URL + "/api/auth/options").then(r => r.json())
+            .then(data => setEnabled(data.registration === true)).catch(() => setEnabled(false));
+    }, []);
     const [username, setUsername] = useState("");
     const [visible, setVisible] = useState(false);
     const [password, setPassword] = useState("");
@@ -56,10 +75,11 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
             setError("请输入用户名和密码");
             return;
         }
+        if (register && password !== confirm) return setError("两次输入的密码不一致");
         setSubmitting(true);
         setError(null);
         try {
-            const auth = await loginApi(username.trim(), password);
+            const auth = await loginApi(username.trim(), password, register);
             onLogin(auth);
         } catch (e) {
             setError(e instanceof Error ? e.message : "登录失败，请稍后重试");
@@ -87,8 +107,8 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                     <MarketArt />
                 </section>
                 <form onSubmit={submit} className="login-form">
-                    <h1>登录工作台</h1>
-                    <p className="mb-7">使用管理员分配的账号登录</p>
+                    <h1>{register ? "创建分析师账号" : "登录工作台"}</h1>
+                    <p className="mb-5">{register ? "注册后可查询脱敏数据，无法导入订单" : "使用工作台账号登录"}</p>
                     <label className="mb-1 block text-xs font-medium text-ink/70" htmlFor="login-username">
                         用户名
                     </label>
@@ -98,7 +118,7 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                         onChange={(e) => setUsername(e.target.value)}
                         autoComplete="username"
                         className="mb-4 w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-moss/60"
-                        placeholder="请输入用户名"
+                        placeholder={register ? "3–32 位中英文、数字、_ 或 -" : "请输入用户名"}
                     />
 
                     <label className="mb-1 block text-xs font-medium text-ink/70" htmlFor="login-password">
@@ -110,9 +130,9 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                             type={visible ? "text" : "password"}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            autoComplete="current-password"
+                            autoComplete={register ? "new-password" : "current-password"}
                             className="mb-4 w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-moss/60"
-                            placeholder="请输入密码"
+                            placeholder={register ? "至少 8 个字符，最多 72 字节" : "请输入密码"}
                         />
 
                         <button
@@ -124,6 +144,13 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                             {visible ? <EyeOff size={17} /> : <Eye size={17} />}
                         </button>
                     </div>
+                    {register && (
+                        <label className="block text-xs text-ink/70">确认密码
+                            <input type="password" autoComplete="new-password" value={confirm}
+                                onChange={e => setConfirm(e.target.value)} placeholder="再次输入密码"
+                                className="mt-1 w-full rounded-lg border border-ink/15 px-3 text-sm" />
+                        </label>
+                    )}
                     {error && (
                         <p
                             className="mb-4 rounded-lg bg-tomato/10 px-3 py-2 text-xs text-tomato"
@@ -138,8 +165,12 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                         disabled={submitting}
                         className="w-full rounded-lg bg-moss px-3 py-2 text-sm font-medium text-white transition hover:bg-moss/90 disabled:opacity-50"
                     >
-                        {submitting ? "登录中…" : "登录"}
+                        {submitting ? "请稍候…" : register ? "注册并登录" : "登录"}
                     </button>
+                    {enabled && <button type="button" className="mt-4 w-full text-sm text-moss" disabled={submitting}
+                        onClick={() => {
+                            setRegister(!register); setConfirm(""); setPassword(""); setVisible(false); setError(null);
+                        }}>{register ? "已有账号？返回登录" : "还没有账号？立即注册"}</button>}
                 </form>
             </main>
         </div>

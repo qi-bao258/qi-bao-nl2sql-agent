@@ -6,18 +6,29 @@
 路由层只处理请求体、依赖声明和响应类型，不直接创建 Repository 或执行图节点。
 """
 
+import asyncio
 import json
+import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.responses import StreamingResponse
 
+from app.agent.llm import personal_models
 from app.api.dependencies import get_query_service
 from app.api.schemas.query_schema import FeedbackSchema, QuerySchema
-from app.api.security import AuthUser, get_current_user
+from app.api.security import AuthUser, get_current_user, require_admin
 from app.core.audit import audit_logger
+from app.core.workspace_models import (
+    WorkspaceModels,
+    directory,
+    endpoints,
+    load_models,
+    save_models,
+)
 from app.services.query_service import QueryService
 
 # 当前模块只维护查询相关接口，避免后续所有 API 都挤在 main.py 中
@@ -25,10 +36,104 @@ from app.services.query_service import QueryService
 query_router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
+@query_router.get("/api/models/options")
+async def model_options():
+    cfg = load_models()
+    return {
+        "urls": [cfg.url, *[u for u in endpoints() if u != cfg.url]],
+        "model": cfg.model,
+        "fast": cfg.fast,
+        "configured": bool(cfg.key),
+        "independentFast": bool(cfg.fast_key),
+        "saved": bool(cfg.revision),
+    }
+
+
+def workspace_settings(request: Request):
+    current = load_models()
+    h = request.headers
+    url = h.get("x-model-url", "")
+    model = h.get("x-model-name", "")
+    fast = h.get("x-model-fast", "")
+    key = h.get("x-model-key", "")
+    quick = h.get("x-model-fast-key", "")
+    if url == current.url:
+        key = key or current.key
+        if h.get("x-model-reuse") != "true":
+            quick = quick or current.fast_key
+    if quick and not fast:
+        raise HTTPException(400, "使用独立密钥请填写轻量模型名称")
+    validate_settings(url, model, fast, key, quick)
+    return WorkspaceModels(url, model, fast, key, quick)
+
+
+@query_router.put("/api/models/workspace")
+async def update_workspace(request: Request, admin: AuthUser = Depends(require_admin)):
+    save_models(workspace_settings(request))
+    audit_logger.info(f"管理员 {admin.username} 更新工作台模型配置")
+    return await model_options()
+
+
+@query_router.delete("/api/models/workspace")
+async def reset_workspace(admin: AuthUser = Depends(require_admin)):
+    (directory() / "defaults.enc").unlink(missing_ok=True)
+    audit_logger.info(f"管理员 {admin.username} 恢复工作台模型配置")
+    return await model_options()
+
+
+def validate_settings(url, name, fast, key, quick=""):
+    if url not in endpoints() or not all(
+        re.fullmatch(r"[!-~]{1,512}", k) for k in (key, quick or key)
+    ):
+        raise HTTPException(400, "请选择允许的服务地址并填写有效 API Key")
+    for model in [name, fast or name]:
+        if not re.fullmatch(r"[a-zA-Z0-9_./:@+-]{1,160}", model):
+            raise HTTPException(400, "模型名称格式不正确")
+
+
+def model_settings(request: Request):
+    headers = request.headers
+    key = headers.get("x-model-key", "")
+    url = headers.get("x-model-url", "")
+    name = headers.get("x-model-name", "")
+    fast = headers.get("x-model-fast", "")
+    if not any((name, key, url, fast)):
+        return None
+    validate_settings(url, name, fast, key)
+    return url, name, fast, key
+
+
+@query_router.post("/api/models/test")
+async def test_models(request: Request):
+    settings = model_settings(request)
+    if not settings:
+        raise HTTPException(400, "请填写个人配置")
+    return await check_connection(settings)
+
+
+@query_router.post("/api/models/workspace/test", dependencies=[Depends(require_admin)])
+async def test_workspace(request: Request):
+    return await check_connection(workspace_settings(request)[:5])
+
+
+async def check_connection(settings):
+    try:
+        async with asyncio.timeout(30), personal_models(*settings) as (main, fast):
+            await main.ainvoke("Reply OK")
+            if main is not fast:
+                await fast.ainvoke("Reply OK")
+    except Exception:
+        raise HTTPException(
+            502, "连接失败，请检查服务地址、模型名称、密钥及额度"
+        ) from None
+    return {"ok": True}
+
+
 @query_router.post("/api/query")
 async def query_handler(
     # 请求体参数：FastAPI 会把前端 JSON 自动解析成 QuerySchema
     query: QuerySchema,
+    request: Request,
     # 服务依赖：FastAPI 会调用 get_query_service，递归组装它所需的仓储和客户端
     query_service: Annotated[QueryService, Depends(get_query_service)],
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -40,16 +145,25 @@ async def query_handler(
         f"问数执行：username={user.username} role={user.role} "
         f"thread_id={query.thread_id} 问题摘要={query.query[:50]}"
     )
-    return StreamingResponse(
-        # query.query 是用户问题字符串；thread_id 用于延续该会话的多轮记忆
-        # 将前端会话 ID 与已登录账号及角色绑定，避免同名会话复用其他账号的历史。
-        query_service.query(
-            query.query,
-            thread_id=json.dumps([user.username, user.role, query.thread_id], ensure_ascii=False),
-            role_scope=json.dumps([user.username, user.role], ensure_ascii=False),
-        ),
-        media_type="text/event-stream",
-    )
+    settings = model_settings(request)
+    workspace = None if settings else load_models()
+    if workspace and not workspace.key:
+        raise HTTPException(400, "请联系管理员在侧栏「模型配置」中填写 API Key")
+    scope = [user.username, user.role, user.account_id]
+    cache_scope = [*scope, *settings[:3]] if settings else [*scope, workspace.revision]
+    if workspace and workspace.revision:
+        settings = workspace[:5]
+
+    async def stream():
+        async with personal_models(*settings) if settings else nullcontext():
+            async for event in query_service.query(
+                query.query,
+                thread_id=json.dumps([*scope, query.thread_id], ensure_ascii=False),
+                role_scope=json.dumps(cache_scope, ensure_ascii=False),
+            ):
+                yield event
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
 
 
 _FEEDBACK_LOG_PATH = Path("logs/feedback.jsonl")

@@ -1,35 +1,69 @@
-"""
-电商问数 Agent 使用的大模型实例
+"""按请求选择模型，密钥不进入 LangGraph 状态、配置和检查点。"""
 
-集中初始化一个 OpenAI 兼容的 Chat Model，供节点或本地测试直接复用
-"""
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from functools import lru_cache
 
+import httpx
 from langchain.chat_models import init_chat_model
+from langchain_core.runnables import RunnableLambda
 
 from app.conf.app_config import app_config
 
 
-# 统一从配置读取模型三件套，节点只复用 llm，不重复初始化模型连接
-def _model(name: str):
+def _model(name: str, **options):
     return init_chat_model(
         model=name,
-        # 硅基流动等服务兼容 OpenAI 协议时，可以使用 openai provider 接入
         model_provider="openai",
-        base_url=app_config.llm.base_url,
-        api_key=app_config.llm.api_key,
-        # 字段扩展、SQL 生成更看重稳定性，所以这里关闭随机发散
         temperature=0,
-        # 单次请求超时秒数，防止下游模型服务无响应挂住整条链路
         timeout=app_config.llm.timeout,
-        # 网络/限流错误自动重试次数，SDK 内部带指数退避
         max_retries=app_config.llm.max_retries,
+        **options,
     )
 
 
-llm = _model(app_config.llm.model_name)
-_fast = app_config.llm.fast_model.strip()
-fast_llm = _model(_fast) if _fast and _fast != app_config.llm.model_name else llm
+@lru_cache(maxsize=2)
+def default_model(name: str):
+    return _model(
+        name, api_key=app_config.llm.api_key, base_url=app_config.llm.base_url
+    )
 
-if __name__ == "__main__":
-    # 本地快速验证 LLM 配置是否能正常调用
-    print(llm.invoke("你好").content)
+
+_current: ContextVar[tuple | None] = ContextVar("request_models", default=None)
+
+
+@asynccontextmanager
+async def personal_models(url: str, name: str, fast: str, key: str, fast_key: str = ""):
+    async with httpx.AsyncClient(
+        follow_redirects=False, timeout=app_config.llm.timeout
+    ) as client:
+        options = dict(api_key=key, base_url=url, http_async_client=client)
+        main = _model(name, **options)
+        quick = main
+        if (fast and fast != name) or fast_key:
+            quick = _model(fast or name, **{**options, "api_key": fast_key or key})
+        token = _current.set((main, quick))
+        try:
+            yield main, quick
+        finally:
+            _current.reset(token)
+
+
+def _route(fast: bool):
+    async def invoke(value, config):
+        models = _current.get()
+        if models is None:
+            cfg = app_config.llm
+            name = (cfg.fast_model.strip() if fast else "") or cfg.model_name
+            return await default_model(name).ainvoke(value, config=config)
+        try:
+            return await models[int(fast)].ainvoke(value, config=config)
+        except Exception:
+            # 供应商的错误正文可能包含密钥片段。
+            raise RuntimeError("模型请求失败，请检查模型设置") from None
+
+    return RunnableLambda(invoke)
+
+
+llm = _route(False)
+fast_llm = _route(True)

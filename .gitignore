@@ -80,3 +80,7 @@ package-lock.json
 /evals/reports/*.json
 /frontend/vite.config.js
 /frontend/vite.config.d.ts
+
+# Workspace model overrides
+master.key
+defaults.enc

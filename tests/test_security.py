@@ -18,8 +18,8 @@ from app.api.security import (
     AuthUser,
     create_access_token,
     decode_access_token,
-    get_current_user,
     hash_password,
+    read_bearer,
     require_admin,
     verify_password,
 )
@@ -126,7 +126,7 @@ def test_jwt_unknown_role_rejected(monkeypatch, role):
 # ---------- FastAPI 依赖行为 ----------
 
 
-def test_get_current_user_missing_credentials(monkeypatch):
+def test_read_bearer_missing_credentials(monkeypatch):
     """缺少 Bearer 凭证返回 401"""
 
     monkeypatch.setattr(app_config.api, "jwt_secret", "test-secret")
@@ -135,11 +135,11 @@ def test_get_current_user_missing_credentials(monkeypatch):
         credentials = None
 
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(get_current_user(credentials=FakeCredentials()))
+        asyncio.run(read_bearer(credentials=FakeCredentials()))
     assert exc_info.value.status_code == 401
 
 
-def test_get_current_user_valid_token(monkeypatch):
+def test_read_bearer_valid_token(monkeypatch):
     """有效令牌解析出用户"""
 
     monkeypatch.setattr(app_config.api, "jwt_secret", "test-secret")
@@ -148,7 +148,7 @@ def test_get_current_user_valid_token(monkeypatch):
     class FakeCredentials:
         credentials = token
 
-    user = asyncio.run(get_current_user(credentials=FakeCredentials()))
+    user = asyncio.run(read_bearer(credentials=FakeCredentials()))
     assert user.username == "bob"
 
 

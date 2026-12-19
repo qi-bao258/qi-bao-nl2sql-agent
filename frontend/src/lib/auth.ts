@@ -5,11 +5,13 @@
  * 令牌存 localStorage（同源 XSS 风险由后端短有效期 + 审计兜底，最小方案不做 in-memory 刷新）。
  */
 
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
 const AUTH_STORAGE_KEY = "shopkeeper_auth";
 const UNAUTHORIZED_EVENT = "shopkeeper:unauthorized";
 
 export type AuthState = {
   token: string;
+  accountId: string;
   username: string;
   role: string;
 };
@@ -26,7 +28,7 @@ export function loadAuth(): AuthState | null {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthState;
-    return parsed.token ? parsed : null;
+    return parsed.token && parsed.accountId ? parsed : null;
   } catch {
     return null;
   }
@@ -63,8 +65,9 @@ export function onUnauthorized(handler: () => void): () => void {
 export async function login(
   username: string,
   password: string,
+  register = false,
 ): Promise<AuthState> {
-  const response = await fetch("/api/auth/login", {
+  const response = await fetch(API_BASE_URL + (register ? "/api/auth/register" : "/api/auth/login"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
@@ -77,16 +80,18 @@ export async function login(
     throw new Error("尝试过于频繁，请稍后再试");
   }
   if (!response.ok) {
-    throw new Error(`登录服务异常：HTTP ${response.status}`);
+    throw new Error(await errorDetail(response));
   }
 
   const data = (await response.json()) as {
     access_token: string;
+    account_id: string;
     username: string;
     role: string;
   };
   const auth: AuthState = {
     token: data.access_token,
+    accountId: data.account_id,
     username: data.username,
     role: data.role,
   };
@@ -98,4 +103,27 @@ export async function login(
 export function logout(): void {
   clearAuth();
   window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
+export async function errorDetail(response: Response) {
+  const body = await response.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : "请求失败，HTTP " + response.status;
+}
+
+export type ModelSettings = { url: string; model: string; fast: string; key: string };
+
+export function modelHeaders(settings?: ModelSettings): Record<string, string> {
+  return settings ? {
+    "X-Model-URL": settings.url, "X-Model-Name": settings.model,
+    "X-Model-Fast": settings.fast, "X-Model-Key": settings.key,
+  } : {};
+}
+
+export async function accountRequest(path: string, init: RequestInit = {}) {
+  const response = await fetch(API_BASE_URL + path, {
+    ...init, redirect: "error", headers: { ...authHeaders(), ...init.headers },
+  });
+  if (response.status === 401) handleUnauthorized();
+  if (!response.ok) throw new Error(await errorDetail(response));
+  return response.json();
 }

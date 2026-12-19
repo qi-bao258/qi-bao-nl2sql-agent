@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, Database, Search, X } from "lucide-react";
+import type { AdminPage } from "./AdminPanel";
 import { metrics, questionFor } from "../lib/questions";
 
-const pages = ["快速上手", "组合提问", "指标口径", "常见问题"] as const;
+const pages = ["快速上手", "组合提问", "指标口径", "账号与模型", "常见问题"] as const;
 export type GuidePage = (typeof pages)[number];
 const faq = [
+    [
+        "看不到「立即注册」怎么办？",
+        "工作台可能未开放注册。请联系管理员在「用户管理」中开通账号。自行注册只能获得分析师权限。",
+    ],
+    [
+        "模型连接失败怎么办？",
+        "管理员请核对服务地址、模型 ID、密钥权限和余额。轻量模型使用独立密钥时，请分别核对两把密钥。保存成功只说明格式通过，请点「测试连接」验证服务。分析师请把错误提示发给管理员，不要发送密码或密钥。",
+    ],
+    [
+        "如何查看权限或删除账号？",
+        "侧栏底部显示当前角色。删除账号需要其他管理员在「用户管理」中操作。删除会话只清除本机记录，不会注销账号。",
+    ],
     [
         "结果为空怎么办？",
         "先打开数据总览，确认有相关数据。试着扩大时间范围，或去掉品牌、地区等条件再查询。空值也可能是分母为零。",
@@ -41,9 +54,10 @@ type Props = {
     onClose: () => void;
     onUse: (q: string) => void;
     onData: () => void;
+    onAdmin?: (page: AdminPage) => void;
 };
 
-export function HelpDialog({ initial, onClose, onUse, onData }: Props) {
+export function HelpDialog({ initial, onClose, onUse, onData, onAdmin }: Props) {
     const modal = useRef<HTMLDialogElement>(null);
     const [page, setPage] = useState<GuidePage>(initial);
     const [term, setTerm] = useState("");
@@ -94,7 +108,7 @@ export function HelpDialog({ initial, onClose, onUse, onData }: Props) {
                     {page === "快速上手" && (
                         <>
                             <h3>用一个问题开始分析</h3>
-                            <p>写清时间、指标和想对比的对象。需要排名时，再加上排序方式。</p>
+                            <p>先在「数据总览」确认时间范围。选一个示例填入输入框，按 Enter 发送，Shift + Enter 换行。</p>
                             <div className="preview">
                                 <div className="flex flex-wrap gap-2 text-xs mb-3">
                                     {["时间 · 2025 年", "指标 · 销售额", "维度 · 渠道"].map((x) => (
@@ -223,6 +237,40 @@ export function HelpDialog({ initial, onClose, onUse, onData }: Props) {
                                     没有找到匹配的指标，查看全部
                                 </button>
                             )}
+                        </>
+                    )}
+                    {page === "账号与模型" && (
+                        <>
+                            <h3>当前角色 · {onAdmin ? "管理员" : "分析师"}</h3>
+                            <p>{onAdmin
+                                ? "你可以查看完整数据、导入订单、管理成员和配置全站模型。左侧栏底部有两个管理入口，手机端先打开左上角菜单。"
+                                : "你可以查询脱敏数据、追问、收藏问题和导出结果。导入订单、开通账号、删除账号或更换模型，请联系管理员。"}
+                            </p>
+                            <h3>注册与登录</h3>
+                            <p>登录页有「立即注册」时，可创建分析师账号。用户名为 3–32 位中文、字母、数字、下划线或短横线。密码至少 8 个有效字符，最多 72 字节。没有注册入口时，请联系管理员。</p>
+                            {onAdmin ? <>
+                                <h3>创建或删除成员</h3>
+                                <p>填写用户名和初始密码，再确认角色。默认创建分析师。选择管理员会授予完整数据和账号管理权限。</p>
+                                <p className="mt-2">在「工作台成员」中找到目标账号，点「删除」，输入你自己的管理员密码，再点「确认永久删除」。不能在此删除当前账号。</p>
+                                <button className="text-action mt-2" onClick={() => onAdmin("用户管理")}>
+                                    打开用户管理 <ArrowRight size={15} />
+                                </button>
+                                <h3>配置工作台模型</h3>
+                                <ol className="list-decimal pl-5 space-y-1">
+                                    <li>选择服务地址，填写服务商提供的主模型 ID 和 API Key。不要填写登录名或密码。</li>
+                                    <li>轻量模型留空可复用主模型。使用不同密钥时，取消「共用主模型密钥」，填写轻量模型名称和密钥。</li>
+                                    <li>点击「测试连接」验证服务，可能产生费用。再点击「保存工作台配置」，对所有成员的后续问数生效。</li>
+                                </ol>
+                                <p className="mt-2">同一服务已配置的密钥留空可沿用，切换服务需重新填写。选择「恢复服务器环境配置」会清除网页保存的配置。</p>
+                                <button className="text-action mt-2" onClick={() => onAdmin("模型配置")}>
+                                    打开模型配置 <ArrowRight size={15} />
+                                </button>
+                            </> : <>
+                                <h3>问数使用哪个模型？</h3>
+                                <p>工作台统一提供模型，无需填写个人密钥。遇到模型未配置或连接失败，请将报错提示交给管理员，切勿发送密码或密钥。</p>
+                            </>}
+                            <h3>删除账号后会怎样？</h3>
+                            <p>删除不可撤销，旧登录凭证无法再发起请求。浏览器中的历史和收藏、服务端会话记录、日志和已导入的数据仍会保留。同名新账号不会继承原账号的会话。</p>
                         </>
                     )}
                     {page === "常见问题" &&

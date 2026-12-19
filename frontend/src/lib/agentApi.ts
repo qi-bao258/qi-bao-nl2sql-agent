@@ -6,9 +6,8 @@
  * 任何接口返回 401 时统一清登录态并广播事件，由 LoginGate 切回登录页。
  */
 import type { AgentEvent } from "../types/agent";
-import { authHeaders, handleUnauthorized } from "./auth";
+import { API_BASE_URL, authHeaders, handleUnauthorized, errorDetail } from "./auth";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
 type QueryOptions = {
   signal?: AbortSignal;
@@ -176,6 +175,7 @@ export function submitFeedback(payload: {
 export async function streamQuery(query: string, options: QueryOptions & { threadId: string }) {
   const response = await fetch(`${API_BASE_URL}/api/query`, {
     method: "POST",
+    redirect: "error",
     headers: {
       "Content-Type": "application/json",
       Accept: "text/event-stream",
@@ -191,7 +191,7 @@ export async function streamQuery(query: string, options: QueryOptions & { threa
     handleUnauthorized();
   }
   if (!response.ok) {
-    throw new Error(`接口请求失败：HTTP ${response.status}`);
+    throw new Error(await errorDetail(response));
   }
 
   if (!response.body) {

@@ -22,6 +22,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
 import { HelpDialog, type GuidePage } from "./components/HelpDialog";
+import { AdminPanel, type AdminPage } from "./components/AdminPanel";
 import { AuthContext, LoginGate, UserBadge } from "./components/LoginGate";
 import { MessageBubble } from "./components/MessageBubble";
 import { ProductDataDialog } from "./components/ProductDataDialog";
@@ -74,6 +75,8 @@ function App({ scope }: { scope: string }) {
     // 历史对话列表（localStorage 持久化），侧栏展示并可点击回看/续聊
     const [sessions, setSessions] = useState<StoredSession[]>(() => loadSessions(scope));
     // 使用说明弹窗
+    const isAdmin = useContext(AuthContext)?.auth.role === "admin";
+    const [adminPage, setAdminPage] = useState<AdminPage>();
     const [guide, setGuide] = useState<GuidePage | null>(null);
     const [drawer, setDrawer] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
@@ -518,6 +521,7 @@ function App({ scope }: { scope: string }) {
                         </div>
                     )}
                 </div>
+                <AdminPanel page={adminPage} setPage={setAdminPage} />
                 <footer>
                     <UserBadge className="w-full justify-between" />
                 </footer>
@@ -604,6 +608,10 @@ function App({ scope }: { scope: string }) {
             {guide && (
                 <HelpDialog
                     initial={guide}
+                    onAdmin={isAdmin ? (page) => {
+                        setGuide(null);
+                        setAdminPage(page);
+                    } : undefined}
                     onClose={() => setGuide(null)}
                     onUse={useQuestion}
                     onData={() => {
@@ -626,7 +634,7 @@ function App({ scope }: { scope: string }) {
 function AccountApp() {
     const ctx = useContext(AuthContext);
     if (!ctx) return null;
-    const scope = JSON.stringify([ctx.auth.username, ctx.auth.role]);
+    const scope = JSON.stringify([ctx.auth.username, ctx.auth.role, ctx.auth.accountId]);
     return <App key={scope} scope={scope} />;
 }
 

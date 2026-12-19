@@ -779,3 +779,63 @@ select:focus-visible {
         scroll-behavior: auto !important;
     }
 }
+
+.account-panel {
+    margin: auto;
+    width: min(440px, calc(100vw - 28px));
+    max-height: 92dvh;
+    overflow: auto;
+    padding: 24px;
+    border: 1px solid var(--edge);
+    border-radius: 20px;
+    color: var(--deep);
+    background: white;
+    box-shadow: 0 24px 80px #17382a24;
+    font-size: 14px;
+}
+.account-panel::backdrop { background: #102d2759; }
+.account-panel h2 { font-size: 20px; font-weight: 650; }
+.account-panel h3 { margin: 18px 0 5px; font-weight: 600; }
+.account-panel p { margin: 6px 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.account-panel label { display: block; margin: 12px 0; font-size: 13px; }
+.account-panel input, .account-panel select {
+    display: block;
+    width: 100%;
+    margin-top: 5px;
+    padding: 9px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    background: #fafcfb;
+    outline-color: var(--green);
+}
+.account-panel .actions { display: flex; justify-content: flex-end; gap: 8px; margin: 18px 0 4px; }
+.account-panel .actions button { padding: 9px 12px; border-radius: 10px; background: #eef4f0; }
+.account-panel .actions .apply { background: var(--green); color: white; }
+.account-panel .actions .danger { background: #ae352f; color: white; }
+.account-panel .remove { width: 100%; text-align: left; border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 16px; }
+.account-panel .remove, .account-panel .failure { color: #ae352f; }
+.account-panel .success { color: var(--green); }
+.account-panel button:disabled { opacity: .5; }
+
+.admin-links { display: flex; gap: 6px; padding: 12px 0; }
+.admin-links button {
+    display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1;
+    font-size: 13px; color: var(--deep); padding: 10px 0;
+    border-radius: 10px; border: 1px solid var(--edge); background: #ffffffab;
+}
+.admin-links button:hover { background: #dceee6; color: var(--green); }
+.admin-panel { width: min(490px, calc(100vw - 28px)); }
+.account-panel .key-entry { -webkit-text-security: disc; }
+.admin-panel .reuse { display: flex; align-items: center; gap: 8px; }
+.admin-panel .reuse input { margin: 0; width: 16px; height: 16px; accent-color: var(--green); }
+.member-list { max-height: 155px; overflow: auto; margin-top: 6px; }
+.member-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--edge); padding: 9px 0; }
+.member-list span { flex-shrink: 0; color: var(--muted); font-size: 13px; }
+
+.member-delete { flex-shrink: 0; color: #ae352f; padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.member-delete:hover, .member-delete:focus-visible { background: #fff0ee; }
+
+@media (max-width: 480px) {
+    .guide .segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .guide .segments button { padding: 7px 3px; }
+}

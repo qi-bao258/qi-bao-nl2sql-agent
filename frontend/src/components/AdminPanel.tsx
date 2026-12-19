@@ -1,0 +1,216 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Users, SlidersHorizontal, X } from "lucide-react";
+import { accountRequest, modelHeaders } from "../lib/auth";
+import { AuthContext } from "./LoginGate";
+
+export type AdminPage = "用户管理" | "模型配置";
+type Member = { account_id: string; username: string; role: string; active: boolean };
+type Defaults = {
+    urls: string[]; model: string; fast: string; configured: boolean;
+    saved: boolean; independentFast: boolean;
+};
+
+export function AdminPanel({ page, setPage }: {
+    page?: AdminPage;
+    setPage: (page?: AdminPage) => void;
+}) {
+    const ctx = useContext(AuthContext);
+    const ref = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        if (page) ref.current?.showModal();
+    }, [page]);
+    if (ctx?.auth.role !== "admin") return null;
+    return <>
+        <div className="admin-links">
+            <button onClick={() => setPage("用户管理")}><Users size={16} />用户管理</button>
+            <button onClick={() => setPage("模型配置")}><SlidersHorizontal size={16} />模型配置</button>
+        </div>
+        {page && createPortal(<dialog className="account-panel admin-panel" ref={ref}
+            onCancel={() => setPage(undefined)} aria-label={page}>
+            <div className="flex items-center justify-between">
+                <h2>{page}</h2>
+                <button className="tool" onClick={() => setPage(undefined)} aria-label="关闭管理面板"><X size={18}/></button>
+            </div>
+            {page === "用户管理" ? <Members /> : <Models />}
+        </dialog>, document.body)}
+    </>;
+}
+
+function Members() {
+    const current = useContext(AuthContext)?.auth.username;
+    const [target, setTarget] = useState<Member>();
+    const [password, setPassword] = useState("");
+    const [members, setMembers] = useState<Member[]>([]);
+    const [pending, setPending] = useState(false);
+    const [role, setRole] = useState("analyst");
+    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
+    useEffect(() => {
+        const controller = new AbortController();
+        accountRequest("/api/auth/users", { signal: controller.signal }).then(setMembers)
+            .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+        return () => controller.abort();
+    }, []);
+    async function create(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        setError(""); setMessage("");
+        if (data.get("password") !== data.get("confirm")) return setError("两次输入的密码不一致");
+        setPending(true);
+        try {
+            const user: Member = await accountRequest("/api/auth/users", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: data.get("username"), role, password: data.get("password") }),
+            });
+            setMembers(current => [user, ...current.filter(m => m.username !== user.username)]);
+            setMessage("已创建" + (role === "admin" ? "管理员 " : "分析师 ") + user.username);
+            form.reset(); setRole("analyst");
+        } catch (e) { setError((e as Error).message); }
+        finally { setPending(false); }
+    }
+    async function remove(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!target || pending) return;
+        setPending(true);
+        setError("");
+        try {
+            await accountRequest("/api/auth/users/" + encodeURIComponent(target.username), {
+                method: "DELETE", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password, account_id: target.account_id }),
+            });
+            setMembers(list => list.filter(m => m.account_id !== target.account_id));
+            setMessage("已删除账号 " + target.username);
+            setTarget(undefined);
+        } catch (e) { setError((e as Error).message); }
+        finally { setPending(false); setPassword(""); }
+    }
+    if (target) return <form onSubmit={remove}>
+        <h3 className="break-all">删除{target.role === "admin" ? "管理员" : "分析师"}「{target.username}」？</h3>
+        <p>账号将永久删除，已有登录令牌无法再发起请求。此操作不可撤销，不会清除业务数据、服务器历史记录和其他设备上的本地副本。</p>
+        <label>你的管理员密码<input required autoFocus type="password" autoComplete="current-password"
+            value={password} onChange={e => setPassword(e.target.value)} /></label>
+        {error && <p className="failure" role="alert">{error}</p>}
+        <div className="actions">
+            <button type="button" disabled={pending} onClick={() => {
+                setTarget(undefined); setPassword(""); setError("");
+            }}>取消</button>
+            <button type="submit" className="danger" disabled={pending || !password}>
+                {pending ? "删除中…" : "确认永久删除"}
+            </button>
+        </div>
+    </form>;
+    return <>
+        <p>创建后可直接登录，当前管理员会话保持不变。</p>
+        <form onSubmit={create} autoComplete="off">
+            <fieldset disabled={pending}>
+                <label>新账号用户名<input name="username" required minLength={3} maxLength={32}
+                    autoComplete="off" placeholder="3–32 位中英文、数字、_ 或 -" /></label>
+                <label>账号角色<select value={role} onChange={e => setRole(e.target.value)}>
+                    <option value="analyst">分析师 · 只读脱敏数据</option>
+                    <option value="admin">管理员 · 全部权限</option>
+                </select></label>
+                {role === "admin" && <p className="failure">此账号将有权查看完整数据、导入订单、创建管理员和修改工作台模型。</p>}
+                <label>初始密码<input name="password" type="password" required autoComplete="new-password"
+                    minLength={8} placeholder="至少 8 个字符，最多 72 字节" /></label>
+                <label>确认密码<input name="confirm" type="password" required autoComplete="new-password" /></label>
+                <button className="primary w-full">{pending ? "创建中…" : role === "admin" ? "创建管理员账号" : "创建分析师账号"}</button>
+            </fieldset>
+        </form>
+        {error && <p className="failure" role="alert">{error}</p>}
+        {message && <p className="success" role="status">{message}</p>}
+        <h3>工作台成员 · {members.length}</h3>
+        <ul className="member-list">{members.map(m => <li key={m.username}>
+            <strong className="truncate flex-1" title={m.username}>{m.username}</strong>
+            <span>{m.role === "admin" ? "管理员" : "分析师"}{!m.active && " · 已禁用"}</span>
+            {m.username === current ? <span>当前账号</span> :
+                <button className="member-delete" disabled={pending} aria-label={"删除账号 " + m.username}
+                    onClick={() => { setMessage(""); setError(""); setRole("analyst"); setTarget(m); }}>删除</button>}
+        </li>)}</ul>
+    </>;
+}
+
+function Models() {
+    const [options, setOptions] = useState<Defaults>();
+    const [draft, setDraft] = useState({ url: "", model: "", fast: "", key: "", quick: "" });
+    const [reuse, setReuse] = useState(true);
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
+    function load(data: Defaults) {
+        setOptions(data); setReuse(!data.independentFast);
+        setDraft({ url: data.urls[0], model: data.model, fast: data.fast, key: "", quick: "" });
+    }
+    useEffect(() => {
+        const controller = new AbortController();
+        accountRequest("/api/models/options", { signal: controller.signal }).then(load)
+            .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+        return () => controller.abort();
+    }, []);
+    function update(patch: Partial<typeof draft>) {
+        setError(""); setMessage(""); setDraft({ ...draft, ...patch });
+    }
+    const same = options?.urls[0] === draft.url;
+    async function run(action: "test" | "save" | "reset") {
+        setError(""); setMessage("");
+        const path = "/api/models/workspace";
+        setPending(true);
+        try {
+            if (action === "reset") {
+                if (!window.confirm("清除网页保存的工作台模型设置，恢复服务器环境配置？")) return;
+                load(await accountRequest(path, { method: "DELETE" }));
+                setMessage("已恢复服务器环境配置");
+                return;
+            }
+            const key = draft.key.trim(), quick = draft.quick.trim();
+            if (!key && !(same && options?.configured)) return setError("请填写主模型 API Key");
+            if (!reuse && (!draft.fast.trim() || (!quick && !(same && options?.independentFast))))
+                return setError("请填写轻量模型和独立密钥");
+            if (![key, quick].every(k => /^[!-~]{0,512}$/.test(k))) return setError("密钥含无效字符");
+            const headers = {
+                ...modelHeaders({ ...draft, key, model: draft.model.trim(), fast: draft.fast.trim() }),
+                "X-Model-Fast-Key": reuse ? "" : quick, "X-Model-Reuse": String(reuse),
+            };
+            if (action === "test") {
+                await accountRequest(path + "/test", { method: "POST", headers });
+                setMessage("连接成功，点击保存后生效");
+            } else {
+                load(await accountRequest(path, { method: "PUT", headers }));
+                setMessage("已保存，后续使用工作台默认模型的问数将采用新配置");
+            }
+        } catch (e) { setError((e as Error).message); }
+        finally { setPending(false); }
+    }
+    return <>
+        <p>设置所有成员共用的默认模型。密钥在服务器加密保存，留空沿用当前服务的密钥。</p>
+        <fieldset disabled={pending || !options}>
+            <label>服务地址 · OpenAI 兼容<select value={draft.url}
+                onChange={e => { setReuse(true); update({ url: e.target.value, model: "", fast: "", key: "", quick: "" }); }}>
+                {options?.urls.map(url => <option key={url}>{url}</option>)}
+            </select></label>
+            <h3>主模型 · SQL 生成与分析</h3>
+            <label>模型名称<input autoComplete="off" value={draft.model} onChange={e => update({ model: e.target.value })} /></label>
+            <label>主模型 API Key<input className="key-entry" autoComplete="off" spellCheck={false}
+                placeholder={same && options?.configured ? "已配置 · 输入新密钥可替换" : "粘贴主模型密钥"}
+                value={draft.key} onChange={e => update({ key: e.target.value })} /></label>
+            <h3>轻量模型 · 意图识别与改写</h3>
+            <label>轻量模型名称<input autoComplete="off" value={draft.fast} placeholder="留空复用主模型"
+                onChange={e => update({fast: e.target.value})} /></label>
+            <label className="reuse"><input type="checkbox" checked={reuse}
+                onChange={e => { setReuse(e.target.checked); update({quick: ""}); }} />共用主模型密钥</label>
+            {!reuse && <label>轻量模型 API Key<input className="key-entry" autoComplete="off" spellCheck={false}
+                placeholder={same && options?.independentFast ? "已配置 · 留空沿用" : "粘贴轻量模型密钥"}
+                value={draft.quick} onChange={e => update({quick: e.target.value})} /></label>}
+            <p>测试会向模型发送简短请求，可能产生费用。保存时不调用模型。</p>
+            <div className="actions">
+                <button onClick={() => run("test")}>测试连接</button>
+                <button className="apply" onClick={() => run("save")}>保存工作台配置</button>
+            </div>
+        </fieldset>
+        {message && <p role="status" className="success">{message}</p>}
+        {error && <p role="alert" className="failure">{error}</p>}
+        {(options?.saved || (!options && error)) && <button className="remove" disabled={pending}
+            onClick={() => run("reset")}>恢复服务器环境配置</button>}
+    </>;
+}

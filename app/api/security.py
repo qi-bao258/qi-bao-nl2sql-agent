@@ -13,6 +13,7 @@ API 鉴权与用户身份
 - 令牌解析失败/过期/用户不存在一律 401，不区分具体原因（避免枚举探测）
 """
 
+import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.conf.app_config import app_config
 from app.core.audit import audit_logger
+from app.models.app_user import AppUserMySQL
 
 # HTTPBearer 只负责从 Authorization: Bearer <token> 提取令牌；
 # auto_error=False 表示缺失时走我们的自定义 401 路径（可写审计），而不是库默认报错
@@ -39,6 +41,7 @@ class AuthUser:
 
     username: str
     role: str
+    account_id: str = ""
 
     @property
     def is_admin(self) -> bool:
@@ -61,6 +64,15 @@ def verify_password(plain: str, password_hash: str) -> bool:
         return False
 
 
+# 每个进程只创建一次开发密钥，签发和验证必须使用同一值。
+_DEV_SECRET = secrets.token_urlsafe(48)
+
+
+def account_id(row: AppUserMySQL) -> str:
+    # bcrypt 的随机盐随账号重建而改变，无需额外的迁移表。
+    return hashlib.sha256(row.password_hash[:29].encode()).hexdigest()[:32]
+
+
 def _get_jwt_secret() -> str:
     """取 JWT 签名密钥；dev 未配置时用进程内随机密钥（重启即失效）"""
 
@@ -70,15 +82,16 @@ def _get_jwt_secret() -> str:
         # lifespan 已做 fail-closed，这里是防御性兜底
         raise RuntimeError("生产环境缺少 JWT_SECRET")
     # 每个进程独立随机密钥：dev 下可接受，代价是重启后旧令牌全部失效
-    return secrets.token_urlsafe(48)
+    return _DEV_SECRET
 
 
-def create_access_token(username: str, role: str) -> str:
+def create_access_token(username: str, role: str, identity: str = "") -> str:
     """签发访问令牌：声明 username/role/过期时间"""
 
     now = datetime.now(timezone.utc)
     payload = {
         "sub": username,
+        "aid": identity,
         "role": role,
         "iat": now,
         "exp": now + timedelta(hours=app_config.api.jwt_expire_hours),
@@ -89,7 +102,9 @@ def create_access_token(username: str, role: str) -> str:
 def decode_access_token(token: str) -> AuthUser:
     """解析并校验令牌，任何失败统一抛 401"""
 
-    credentials_exception = HTTPException(status_code=401, detail="登录状态无效或已过期")
+    credentials_exception = HTTPException(
+        status_code=401, detail="登录状态无效或已过期"
+    )
     try:
         payload = jwt.decode(token, _get_jwt_secret(), algorithms=["HS256"])
     except jwt.ExpiredSignatureError:
@@ -101,10 +116,10 @@ def decode_access_token(token: str) -> AuthUser:
     role = payload.get("role")
     if not username or role not in VALID_ROLES:
         raise credentials_exception
-    return AuthUser(username=username, role=role)
+    return AuthUser(username=username, role=role, account_id=payload.get("aid", ""))
 
 
-async def get_current_user(
+async def read_bearer(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> AuthUser:
     """FastAPI 依赖：从 Authorization 头解析当前用户，失败统一 401 并写审计"""
@@ -119,12 +134,29 @@ async def get_current_user(
         raise
 
 
+async def get_current_user(user: AuthUser = Depends(read_bearer)) -> AuthUser:
+    from app.clients.mysql_client_manager import meta_mysql_client_manager
+
+    async with meta_mysql_client_manager.session_factory() as session:
+        row = await session.get(AppUserMySQL, user.username)
+        if (
+            not row
+            or not row.is_active
+            or row.role != user.role
+            or user.account_id != account_id(row)
+        ):
+            raise HTTPException(401, "账号已变更，请重新登录")
+    return user
+
+
 async def require_admin(
     user: AuthUser = Depends(get_current_user),
 ) -> AuthUser:
     """FastAPI 依赖：仅 admin 角色可通过，用于采集入库等高危操作"""
 
     if not user.is_admin:
-        audit_logger.warning(f"权限拒绝：{user.username}（{user.role}）尝试访问管理员接口")
+        audit_logger.warning(
+            f"权限拒绝：{user.username}（{user.role}）尝试访问管理员接口"
+        )
         raise HTTPException(status_code=403, detail="需要管理员权限")
     return user
