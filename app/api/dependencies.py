@@ -9,7 +9,7 @@ FastAPI 依赖组装
 from typing import Annotated
 
 from fastapi import Depends
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_core.embeddings import Embeddings
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security import AuthUser, get_current_user
@@ -22,6 +22,7 @@ from app.clients.mysql_client_manager import (
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
 from app.repositories.es.value_es_repository import ValueESRepository
+from app.repositories.lite_values import value_repository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
@@ -48,7 +49,7 @@ async def get_meta_mysql_repository(
     return MetaMySQLRepository(session)
 
 
-async def get_embedding_client() -> HuggingFaceEndpointEmbeddings:
+async def get_embedding_client() -> Embeddings:
     """获取应用启动阶段初始化好的 Embedding 客户端"""
 
     return embedding_client_manager.client
@@ -101,7 +102,7 @@ async def get_sql_example_qdrant_repository() -> SQLExampleQdrantRepository:
 async def get_value_es_repository() -> ValueESRepository:
     """创建字段取值全文检索仓储"""
 
-    return ValueESRepository(es_client_manager.client)
+    return value_repository(es_client_manager.client)
 
 
 async def get_explain_dw_mysql_repository() -> DWMySQLRepository:
@@ -121,7 +122,7 @@ async def get_query_service(
         MetaMySQLRepository, Depends(get_meta_mysql_repository)
     ],
     embedding_client: Annotated[
-        HuggingFaceEndpointEmbeddings, Depends(get_embedding_client)
+        Embeddings, Depends(get_embedding_client)
     ],
     dw_mysql_repository: Annotated[DWMySQLRepository, Depends(get_dw_mysql_repository)],
     explain_dw_repository: Annotated[

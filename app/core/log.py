@@ -4,6 +4,7 @@
 集中管理项目的日志输出行为，包括统一日志格式 注入 request_id 以及按配置输出到控制台和文件
 业务代码只需要导入这里的 logger，就可以使用同一套日志能力"""
 
+import os
 import sys
 from pathlib import Path
 
@@ -51,6 +52,6 @@ if app_config.logging.file.enable:
         level=app_config.logging.file.level,
         format=log_format,
         rotation=app_config.logging.file.rotation,
-        retention=app_config.logging.file.retention,
+        retention=5 if os.getenv("SHOPKEEPER_MODE")=="lite" else app_config.logging.file.retention,
         encoding="utf-8",
     )

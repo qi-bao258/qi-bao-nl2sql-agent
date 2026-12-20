@@ -53,7 +53,7 @@ async def upload_import(
 ):
     """上传并导入业务数据文件（严格全有或全无，仅 admin）"""
 
-    data = await file.read()
+    data = await file.read(MAX_FILE_BYTES + 1)
     file_name = file.filename or ""
 
     try:

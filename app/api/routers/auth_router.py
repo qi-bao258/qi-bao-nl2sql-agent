@@ -32,6 +32,7 @@ from app.api.security import (
 )
 from app.conf.app_config import app_config
 from app.core.audit import audit_logger
+from app.core.lite_runtime import LITE, throttle
 from app.models.app_user import AppUserMySQL
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -45,6 +46,7 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     account_id: str
+    history_id: str | None = None
     token_type: str = "bearer"
     username: str
     role: str
@@ -66,6 +68,8 @@ async def login(
     )
     user = result.first()
 
+    if LITE and user and not throttle(("credentials", user.username), 8, 300):
+        raise HTTPException(429, "该账号登录尝试过于频繁，请稍后再试")
     if user is None or not await asyncio.to_thread(
         verify_password, body.password, user.password_hash
     ):
@@ -80,6 +84,7 @@ async def login(
     return TokenResponse(
         access_token=token,
         account_id=account_id(user),
+        history_id=user.history_id,
         username=user.username,
         role=user.role,
     )
@@ -92,6 +97,7 @@ async def refresh_token(user: AuthUser = Depends(get_current_user)) -> TokenResp
     return TokenResponse(
         access_token=create_access_token(user.username, user.role, user.account_id),
         account_id=user.account_id,
+        history_id=user.history_id,
         username=user.username,
         role=user.role,
     )
@@ -115,7 +121,7 @@ def registration_enabled() -> bool:
 
 @auth_router.get("/options")
 async def auth_options():
-    return {"registration": registration_enabled()}
+    return {"registration": registration_enabled(), "lite": LITE}
 
 
 @auth_router.post("/register", status_code=201)
@@ -165,8 +171,46 @@ class DeleteMember(BaseModel):
     account_id: str
 
 
+class ManageMember(DeleteMember):
+    action: Literal["enable", "disable", "reset"]
+    new_password: str = ""
+
+
+@auth_router.patch("/users/{username}")
+async def manage_member(
+    username: str,
+    body: ManageMember,
+    admin: AuthUser = Depends(require_admin),
+    session: AsyncSession = Depends(get_meta_session),
+):
+    target = await verified_member(username, body, admin, session)
+    if body.action == "reset":
+        if len(body.new_password.strip()) < 8 or len(body.new_password.encode()) > 72:
+            raise HTTPException(400, "新密码至少 8 个有效字符，最多 72 字节")
+        target.history_id = target.history_id or account_id(target)
+        target.password_hash = await asyncio.to_thread(hash_password, body.new_password)
+    else:
+        target.is_active = body.action == "enable"
+    await session.commit()
+    audit_logger.info(f"管理员 {admin.username} 操作 {body.action} 账号 {username}")
+    return member_info(target)
+
+
 @auth_router.delete("/users/{username}")
 async def delete_member(
+    username: str,
+    body: DeleteMember,
+    admin: AuthUser = Depends(require_admin),
+    session: AsyncSession = Depends(get_meta_session),
+):
+    target = await verified_member(username, body, admin, session)
+    await session.delete(target)
+    await session.commit()
+    audit_logger.info(f"管理员 {admin.username} 删除账号 {username}")
+    return {"deleted": True}
+
+
+async def verified_member(
     username: str,
     body: DeleteMember,
     admin: AuthUser = Depends(require_admin),
@@ -192,15 +236,12 @@ async def delete_member(
         raise HTTPException(401, "管理员账号已变更，请重新登录")
     target = members.get(username)
     if target is actor:
-        raise HTTPException(409, "不能在用户管理中删除当前登录账号")
+        raise HTTPException(409, "不能在用户管理中操作当前登录账号")
     if not target or account_id(target) != body.account_id:
         raise HTTPException(409, "账号已变更，请重新打开用户管理")
     if not await asyncio.to_thread(verify_password, body.password, actor.password_hash):
         raise HTTPException(403, "管理员密码错误")
-    await session.delete(target)
-    await session.commit()
-    audit_logger.info(f"管理员 {admin.username} 删除账号 {username}")
-    return {"deleted": True}
+    return target
 
 
 async def _create_account(session: AsyncSession, body: LoginRequest, role: str):
@@ -227,6 +268,45 @@ async def _create_account(session: AsyncSession, body: LoginRequest, role: str):
         await session.rollback()
         raise HTTPException(409, "用户名不可用，请换一个") from None
     return row
+
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@auth_router.post("/me/password")
+async def change_password(
+    body: ChangePassword,
+    user: AuthUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_meta_session),
+):
+    new = body.new_password
+    if len(new.strip()) < 12 or len(new.encode()) > 72:
+        raise HTTPException(400, "新密码至少 12 个字符，最多 72 字节")
+    if not any(c.isalpha() for c in new) or not any(c.isdigit() for c in new):
+        raise HTTPException(400, "新密码需同时包含字母和数字")
+    if not throttle(("change-password", user.account_id), 6, 300):
+        raise HTTPException(429, "尝试过于频繁，请 5 分钟后重试")
+    row = await session.get(AppUserMySQL, user.username, with_for_update=True)
+    if (
+        not row
+        or not row.is_active
+        or row.role != user.role
+        or account_id(row) != user.account_id
+    ):
+        raise HTTPException(401, "账号已变更，请重新登录")
+    if not await asyncio.to_thread(
+        verify_password, body.current_password, row.password_hash
+    ):
+        raise HTTPException(403, "当前密码错误")
+    if new == body.current_password:
+        raise HTTPException(400, "新密码不能与当前密码相同")
+    row.history_id = row.history_id or user.account_id
+    row.password_hash = await asyncio.to_thread(hash_password, new)
+    await session.commit()
+    audit_logger.info(f"用户修改密码成功：username={user.username}")
+    return {"changed": True}
 
 
 class DeleteAccount(BaseModel):

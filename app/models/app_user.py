@@ -31,6 +31,8 @@ class AppUserMySQL(Base):
     is_active: Mapped[bool] = mapped_column(
         default=True, comment="禁用后立即无法通过令牌刷新获取访问权"
     )
+    # 首次改密时保留原会话与收藏的命名空间。
+    history_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
     )

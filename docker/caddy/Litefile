@@ -1,0 +1,31 @@
+{
+    servers {
+        trusted_proxies static {$LITE_TRUSTED_PROXY:127.0.0.1}
+        trusted_proxies_strict
+    }
+}
+{$LITE_SITE::80} {
+    encode gzip
+    handle /api/* {
+        request_body {
+            max_size 3MB
+        }
+        reverse_proxy backend:8000 {
+            header_up X-Shopkeeper-IP {client_ip}
+            flush_interval -1
+        }
+    }
+    handle /healthz {
+        reverse_proxy backend:8000
+    }
+    handle /assets/* {
+        header Cache-Control "public, max-age=31536000, immutable"
+        root * /srv
+        file_server
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

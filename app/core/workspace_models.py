@@ -59,6 +59,10 @@ def load_models():
 
 
 def save_models(settings: WorkspaceModels):
+    save_encrypted("defaults.enc", settings._replace(revision=uuid4().hex)._asdict())
+
+
+def save_encrypted(filename: str, data: dict):
     root = directory()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     key_path = root / "master.key"
@@ -70,11 +74,10 @@ def save_models(settings: WorkspaceModels):
     except FileExistsError:
         pass
     cipher = Fernet(key_path.read_bytes())
-    data = settings._replace(revision=uuid4().hex)._asdict()
     encrypted = cipher.encrypt(json.dumps(data).encode())
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
         f.write(encrypted)
     try:
-        os.replace(f.name, root / "defaults.enc")
+        os.replace(f.name, root / filename)
     finally:
         Path(f.name).unlink(missing_ok=True)

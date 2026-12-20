@@ -1,0 +1,112 @@
+name: shopkeeper-lite
+x-base: &base
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+services:
+  mysql:
+    <<: *base
+    image: mysql:8.0
+    mem_limit: 440m
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?generate .env.lite}
+      MYSQL_USER: didilili
+      MYSQL_PASSWORD: ${DB_PASSWORD:?missing DB_PASSWORD}
+      DW_DB_PASSWORD: ${DW_DB_PASSWORD:?missing DW_DB_PASSWORD}
+      DW_ANALYST_DB_PASSWORD: ${DW_ANALYST_DB_PASSWORD:?missing DW_ANALYST_DB_PASSWORD}
+    command: [--innodb-buffer-pool-size=128M, --max-connections=30, --table-open-cache=200, --thread-cache-size=4, --tmp-table-size=8M, --max-heap-table-size=8M, --performance-schema=OFF, --innodb-flush-method=O_DIRECT, --binlog-expire-logs-seconds=172800, --character-set-server=utf8mb4, --collation-server=utf8mb4_general_ci]
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./mysql/dw.sql:/docker-entrypoint-initdb.d/01-dw.sql:ro
+      - ./mysql/meta.sql:/docker-entrypoint-initdb.d/02-meta.sql:ro
+      - ./mysql/ops.sql:/docker-entrypoint-initdb.d/03-ops.sql:ro
+      - ./lite-roles.sh:/docker-entrypoint-initdb.d/04-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$DW_DB_PASSWORD mysql -h127.0.0.1 -udw_readonly -e 'SELECT 1 FROM dw.fact_order LIMIT 1'"]
+      interval: 5s
+      timeout: 4s
+      retries: 36
+  postgres:
+    <<: *base
+    image: postgres:16-alpine
+    mem_limit: 150m
+    command: [postgres, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, maintenance_work_mem=16MB, -c, max_connections=15]
+    environment:
+      POSTGRES_USER: langgraph
+      POSTGRES_PASSWORD: ${CHECKPOINT_DB_PASSWORD:?missing CHECKPOINT_DB_PASSWORD}
+      POSTGRES_DB: langgraph
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langgraph -d langgraph"]
+      interval: 5s
+      retries: 20
+  qdrant:
+    <<: *base
+    image: qdrant/qdrant:v1.16
+    mem_limit: 190m
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__STORAGE__PERFORMANCE__MAX_SEARCH_THREADS: "1"
+      QDRANT__STORAGE__OPTIMIZERS__MAX_OPTIMIZATION_THREADS: "1"
+    volumes: ["vectors:/qdrant/storage"]
+  backend:
+    <<: *base
+    image: ${LITE_IMAGE:-shopkeeper-lite:local}
+    build: {context: .., dockerfile: Dockerfile}
+    mem_limit: 570m
+    command: [uvicorn, main:app, --host, 0.0.0.0, --port, "8000", --workers, "1", --no-access-log, --no-proxy-headers]
+    environment:
+      APP_ENV: prod
+      SHOPKEEPER_MODE: lite
+      JWT_SECRET: ${JWT_SECRET:?missing JWT_SECRET}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      DB_HOST: mysql
+      DB_USER: didilili
+      DB_PASSWORD: ${DB_PASSWORD}
+      DW_DB_USER: dw_readonly
+      DW_DB_PASSWORD: ${DW_DB_PASSWORD}
+      DW_ANALYST_DB_PASSWORD: ${DW_ANALYST_DB_PASSWORD}
+      CHECKPOINT_DB_URL: postgresql://langgraph:${CHECKPOINT_DB_PASSWORD}@postgres:5432/langgraph
+      QDRANT_HOST: qdrant
+      QUERY_CACHE_SIZE: "32"
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
+      LLM_ALLOWED_URLS: ${LLM_ALLOWED_URLS:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-large-zh-v1.5}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-1024}
+      DAILY_QUERY_LIMIT: ${DAILY_QUERY_LIMIT:-20}
+      MAX_CONCURRENT_QUERIES: ${MAX_CONCURRENT_QUERIES:-2}
+      MAX_PENDING_QUERIES: ${MAX_PENDING_QUERIES:-5}
+      OPENBLAS_NUM_THREADS: "1"
+      MALLOC_ARENA_MAX: "2"
+    depends_on:
+      mysql: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      qdrant: {condition: service_started}
+    volumes: ["state:/root/.shopkeeper", "logs:/app/logs"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
+      interval: 10s
+      retries: 10
+      start_period: 40s
+  caddy:
+    <<: *base
+    image: caddy:2-alpine
+    mem_limit: 64m
+    environment:
+      LITE_TRUSTED_PROXY: ${LITE_TRUSTED_PROXY:-127.0.0.1}
+    ports: ["${LITE_BIND:-127.0.0.1:18088}:80"]
+    volumes:
+      - ../frontend/dist:/srv:ro
+      - ./caddy/Litefile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      backend: {condition: service_healthy}
+volumes:
+  mysql:
+  pg:
+  vectors:
+  state:
+  logs:

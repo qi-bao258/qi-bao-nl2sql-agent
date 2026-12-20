@@ -86,12 +86,13 @@ export async function login(
   const data = (await response.json()) as {
     access_token: string;
     account_id: string;
+    history_id?: string | null;
     username: string;
     role: string;
   };
   const auth: AuthState = {
     token: data.access_token,
-    accountId: data.account_id,
+    accountId: data.history_id ?? data.account_id,
     username: data.username,
     role: data.role,
   };

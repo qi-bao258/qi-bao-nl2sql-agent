@@ -5,6 +5,7 @@
  * 并在顶栏展示当前用户与退出入口。
  * 监听 lib/auth 的 unauthorized 事件：任何接口 401 都会切回登录页。
  */
+import { PasswordDialog } from "./PasswordDialog";
 import { MarketArt } from "./MarketArt";
 import { LogOut, Store, Eye, EyeOff } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -12,6 +13,7 @@ import { API_BASE_URL, loadAuth, login as loginApi, logout, onUnauthorized, type
 import { cn } from "../lib/format";
 
 export function LoginGate({ children }: { children: ReactNode }) {
+    const [changed, setChanged] = useState(false);
     const [auth, setAuth] = useState<AuthState | null>(() => loadAuth());
 
     // 任何接口 401（令牌过期/被吊销）都回到登录页
@@ -41,7 +43,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
             <AuthContext.Provider
                 value={{
                     auth,
-                    onLogout: () => {
+                    onLogout: (passwordChanged = false) => {
+                        setChanged(passwordChanged);
                         logout();
                         setAuth(null);
                     },
@@ -51,11 +54,11 @@ export function LoginGate({ children }: { children: ReactNode }) {
             </AuthContext.Provider>
         );
     }
-    return <LoginForm onLogin={setAuth} />;
+    return <LoginForm changed={changed} onLogin={value => { setChanged(false); setAuth(value); }} />;
 }
 
 /** 登录页不展示默认凭据。 */
-function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
+function LoginForm({ onLogin, changed }: { changed: boolean; onLogin: (auth: AuthState) => void }) {
     const [register, setRegister] = useState(false);
     const [enabled, setEnabled] = useState(false);
     const [confirm, setConfirm] = useState("");
@@ -108,6 +111,7 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
                 </section>
                 <form onSubmit={submit} className="login-form">
                     <h1>{register ? "创建分析师账号" : "登录工作台"}</h1>
+                    {changed && !register && <p role="status" className="text-emerald-700">密码已修改，请使用新密码登录。</p>}
                     <p className="mb-5">{register ? "注册后可查询脱敏数据，无法导入订单" : "使用工作台账号登录"}</p>
                     <label className="mb-1 block text-xs font-medium text-ink/70" htmlFor="login-username">
                         用户名
@@ -177,20 +181,25 @@ function LoginForm({ onLogin }: { onLogin: (auth: AuthState) => void }) {
     );
 }
 
-export type AuthContextValue = { auth: AuthState; onLogout: () => void };
+export type AuthContextValue = { auth: AuthState; onLogout: (passwordChanged?: boolean) => void };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** 顶栏用户徽章：显示当前用户与角色，提供退出入口 */
 export function UserBadge({ className }: { className?: string }) {
     const ctx = useContext(AuthContext);
+    const [editing, setEditing] = useState(false);
     const handleLogout = useCallback(() => ctx?.onLogout(), [ctx]);
     if (!ctx) return null;
     return (
         <div className={cn("flex items-center gap-2 text-xs text-ink/60", className)}>
-            <span className="rounded-full bg-ink/5 px-2 py-1">
+            <span className="truncate rounded-full bg-ink/5 py-1" title={ctx.auth.username}>
                 {ctx.auth.username} · {ctx.auth.role === "admin" ? "管理员" : "分析师"}
             </span>
+            <button type="button" className="shrink-0 py-2 text-emerald-800 hover:underline"
+                onClick={() => setEditing(true)}>修改密码</button>
+            {editing && <PasswordDialog key={ctx.auth.token} auth={ctx.auth}
+                close={() => setEditing(false)} done={() => ctx.onLogout(true)} />}
             <button
                 type="button"
                 onClick={handleLogout}

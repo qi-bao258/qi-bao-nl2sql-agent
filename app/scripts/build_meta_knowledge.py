@@ -8,6 +8,7 @@
 
 import argparse
 import asyncio
+import os
 from pathlib import Path
 
 from app.clients.embedding_client_manager import embedding_client_manager
@@ -17,7 +18,7 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
-from app.repositories.es.value_es_repository import ValueESRepository
+from app.repositories.lite_values import value_repository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
@@ -49,7 +50,7 @@ async def build(config_path: Path):
         # 字段和指标分别写入不同的 Qdrant collection，后续可以独立召回
         column_qdrant_repository = ColumnQdrantRepository(qdrant_client_manager.client)
         embedding_client = embedding_client_manager.client
-        value_es_repository = ValueESRepository(es_client_manager.client)
+        value_es_repository = value_repository(es_client_manager.client)
         metric_qdrant_repository = MetricQdrantRepository(qdrant_client_manager.client)
 
         # 创建 service 对象，并把 repository 注入进去
@@ -63,6 +64,16 @@ async def build(config_path: Path):
         )
 
         # 真正进入服务层的构建逻辑
+        if os.getenv("SHOPKEEPER_MODE") == "lite":
+            from app.clients.lite_embeddings import build_examples
+            from app.repositories.qdrant.sql_example_qdrant_repository import (
+                SQLExampleQdrantRepository,
+            )
+
+            await build_examples(
+                embedding_client,
+                SQLExampleQdrantRepository(qdrant_client_manager.client),
+            )
         await meta_knowledge_service.build(config_path)
 
     # 结束后关闭客户端连接

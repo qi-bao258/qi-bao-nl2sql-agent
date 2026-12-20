@@ -42,6 +42,7 @@ class AuthUser:
     username: str
     role: str
     account_id: str = ""
+    history_id: str | None = None
 
     @property
     def is_admin(self) -> bool:
@@ -146,6 +147,7 @@ async def get_current_user(user: AuthUser = Depends(read_bearer)) -> AuthUser:
             or user.account_id != account_id(row)
         ):
             raise HTTPException(401, "账号已变更，请重新登录")
+        user.history_id = row.history_id
     return user
 
 

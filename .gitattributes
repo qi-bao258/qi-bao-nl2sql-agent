@@ -9,3 +9,5 @@
 *.pt binary
 *.pth binary
 *.onnx binary
+
+*.sh text eol=lf

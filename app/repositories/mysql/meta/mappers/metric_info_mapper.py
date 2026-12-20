@@ -28,4 +28,6 @@ class MetricInfoMapper:
     @staticmethod
     def to_model(entity: MetricInfo) -> MetricInfoMySQL:
         """把指标业务实体转换为 ORM 模型"""
-        return MetricInfoMySQL(**asdict(entity))
+        # SQL formulas live in config and vector payloads; legacy MySQL only stores metadata.
+        fields = asdict(entity)
+        return MetricInfoMySQL(**{c.name: fields[c.name] for c in MetricInfoMySQL.__table__.columns})

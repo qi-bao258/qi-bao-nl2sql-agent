@@ -84,3 +84,10 @@ package-lock.json
 # Workspace model overrides
 master.key
 defaults.enc
+
+.env.lite
+.lite-backups/
+.lite.lock
+embedding.enc
+usage.sqlite3*
+/release/

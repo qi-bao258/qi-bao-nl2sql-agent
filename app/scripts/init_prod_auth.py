@@ -43,8 +43,8 @@ ANALYST_VIEW_DDL = [
 ]
 
 
-async def init_auth_users(session) -> None:
-    """建 app_user 表并种入默认账号（存在则跳过，不改已有密码）"""
+async def ensure_auth_schema(session) -> None:
+    """创建或升级认证表，保留已有口令"""
 
     # 只建缺失的表，不触碰 meta 库中其他业务表
     await session.run_sync(
@@ -53,6 +53,17 @@ async def init_auth_users(session) -> None:
         )
     )
 
+    from sqlalchemy import inspect
+
+    columns = await session.run_sync(lambda conn: inspect(conn).get_columns("app_user"))
+    if not any(col["name"] == "history_id" for col in columns):
+        await session.execute(
+            text("ALTER TABLE app_user ADD COLUMN history_id VARCHAR(32) NULL")
+        )
+
+
+async def init_auth_users(session) -> None:
+    await ensure_auth_schema(session)
     from app.api.security import hash_password
 
     seeds = [
@@ -65,6 +76,14 @@ async def init_auth_users(session) -> None:
             {"u": username},
         )
         if result.first() is None:
+            if os.getenv("SHOPKEEPER_MODE") == "lite" and (
+                not os.getenv("AUTH_" + username.upper() + "_PASSWORD")
+                or password in (DEFAULT_ADMIN_PASSWORD, DEFAULT_ANALYST_PASSWORD)
+                or len(password) < 12
+            ):
+                raise RuntimeError(
+                    "Lite 必须为初始账号设置独立强密码，建议使用 lite.sh init"
+                )
             await session.execute(
                 text(
                     "INSERT INTO app_user (username, password_hash, role, is_active) "
@@ -83,34 +102,6 @@ async def init_auth_users(session) -> None:
             logger.info(f"账号 {username} 已存在，跳过种子")
 
 
-async def init_dw_roles(admin_session) -> None:
-    """建 dw_analyst schema、脱敏视图与角色账号（幂等）"""
-
-    analyst_user = app_config.db_dw_analyst.user
-    analyst_password = app_config.db_dw_analyst.password
-
-    await admin_session.execute(text("CREATE SCHEMA IF NOT EXISTS dw_analyst"))
-    for ddl in ANALYST_VIEW_DDL:
-        await admin_session.execute(text(ddl))
-
-    # 角色账号：不存在则创建，存在则同步密码（与 .env 保持一致）
-    await admin_session.execute(
-        text(
-            f"CREATE USER IF NOT EXISTS '{analyst_user}'@'%' "
-            f"IDENTIFIED BY '{analyst_password}'"
-        )
-    )
-    await admin_session.execute(
-        text(f"ALTER USER '{analyst_user}'@'%' IDENTIFIED BY '{analyst_password}'")
-    )
-    # 只授权 analyst schema 的 SELECT；基表 dw 不给任何权限（物理隔离）
-    await admin_session.execute(
-        text(f"GRANT SELECT ON dw_analyst.* TO '{analyst_user}'@'%'")
-    )
-    await admin_session.execute(text("FLUSH PRIVILEGES"))
-    logger.info(f"数仓受限角色就绪：{analyst_user} -> dw_analyst（7 张脱敏视图）")
-
-
 async def main() -> None:
     meta_engine = None
     try:
@@ -123,20 +114,30 @@ async def main() -> None:
             f"@{meta_cfg.host}:{meta_cfg.port}/{meta_cfg.database}?charset=utf8mb4"
         )
         async with meta_engine.begin() as session:
+            if "--schema-only" in sys.argv:
+                await ensure_auth_schema(session)
+                return
             await init_auth_users(session)
     finally:
         if meta_engine:
             await meta_engine.dispose()
 
     # dw 库：角色 schema 与账号（建 schema/用户需要全局 DDL 权限，走 root）
-    await apply_dw_roles_with_fallback()
+    if os.getenv("SHOPKEEPER_MODE") != "lite":
+        await apply_dw_roles_with_fallback()
 
 
 def build_roles_sql() -> str:
-    """生成最终 DDL（含环境变量中的账号密码），同时落盘供全新部署复用"""
+    """生成仅在内存中使用的角色 DDL"""
 
     analyst_user = app_config.db_dw_analyst.user
     analyst_password = app_config.db_dw_analyst.password
+    import re
+
+    if not re.fullmatch(r"[a-zA-Z0-9_]+", analyst_user) or any(
+        c in analyst_password for c in ("'", "\\", "\n", "\r", ";")
+    ):
+        raise ValueError("请使用字母数字下划线账号和不含引号、反斜杠、换行或分号的密码")
     statements = [
         "CREATE SCHEMA IF NOT EXISTS dw_analyst",
         *ANALYST_VIEW_DDL,
@@ -152,22 +153,15 @@ async def apply_dw_roles_with_fallback() -> None:
     """执行角色 DDL：优先直连 root，失败（如容器 root 仅限 localhost）回退 docker exec"""
 
     import subprocess
-    from pathlib import Path
 
     from sqlalchemy.ext.asyncio import create_async_engine
 
     sql = build_roles_sql()
-    # 落盘：全新部署时可挂到 mysql 容器 /docker-entrypoint-initdb.d 自动执行
-    out = Path("docker/mysql/dw_roles.sql")
-    out.write_text(
-        "-- 由 app/scripts/init_prod_auth.py 生成，勿手工编辑；密码来自 .env\n" + sql,
-        encoding="utf-8",
-    )
-    logger.info(f"角色 DDL 已写入 {out}")
-
     root_password = os.getenv("MYSQL_ROOT_PASSWORD")
     if not root_password:
-        raise RuntimeError("缺少 MYSQL_ROOT_PASSWORD：dw_analyst 角色需要管理员权限创建")
+        raise RuntimeError(
+            "缺少 MYSQL_ROOT_PASSWORD：dw_analyst 角色需要管理员权限创建"
+        )
 
     async def _direct_apply() -> bool:
         engine = create_async_engine(
@@ -180,8 +174,8 @@ async def apply_dw_roles_with_fallback() -> None:
                     if stmt.strip():
                         await session.execute(text(stmt))
             return True
-        except Exception as e:
-            logger.warning(f"root 直连失败（{e}），尝试 docker exec 兜底")
+        except Exception:
+            logger.warning("root 直连失败，尝试 docker exec 兜底")
             return False
         finally:
             await engine.dispose()
@@ -205,7 +199,7 @@ async def apply_dw_roles_with_fallback() -> None:
             timeout=60,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"docker exec 应用角色 DDL 失败：{proc.stderr}")
+            raise RuntimeError("docker exec 应用角色 DDL 失败")
     logger.info("数仓受限角色就绪：dw_analyst schema + 7 张脱敏视图 + 角色账号")
 
 

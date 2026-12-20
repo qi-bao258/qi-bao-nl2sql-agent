@@ -14,7 +14,7 @@ import json
 import time
 from datetime import date
 
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_core.embeddings import Embeddings
 
 from app.agent.context import DataAgentContext
 from app.agent.graph import get_graph
@@ -40,7 +40,7 @@ class QueryService:
     def __init__(
         self,
         meta_mysql_repository: MetaMySQLRepository,
-        embedding_client: HuggingFaceEndpointEmbeddings,
+        embedding_client: Embeddings,
         dw_mysql_repository: DWMySQLRepository,
         column_qdrant_repository: ColumnQdrantRepository,
         metric_qdrant_repository: MetricQdrantRepository,
@@ -119,6 +119,7 @@ class QueryService:
         query: str,
         thread_id: str = "default",
         role_scope: str = "default",
+        usage: ModelUsage | None = None,
     ):
         """执行一次问数工作流，并逐段产出 SSE 消息
 
@@ -136,7 +137,7 @@ class QueryService:
 
         cache = TurnCache(scope=f"{role_scope}:{date.today().isoformat()}")
         context["turn_cache"] = cache
-        usage = ModelUsage()
+        usage = usage or ModelUsage()
         collected_events: list[dict] = []
         try:
             # thread_id 经 configurable 传给 checkpointer，定位并续写该会话的状态

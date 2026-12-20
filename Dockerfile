@@ -14,11 +14,12 @@ WORKDIR /app
 
 # 先拷依赖清单再拷代码：依赖不变时利用 Docker 层缓存
 COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
 COPY app ./app
 COPY prompts ./prompts
 COPY conf ./conf
+COPY main.py ./
 
-RUN uv sync --frozen --no-dev
-
-# uvicorn 多 worker：单进程事件循环喂不满多核；worker 数 = min(2*CPU, 4) 的保守取值
-CMD ["uv", "run", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

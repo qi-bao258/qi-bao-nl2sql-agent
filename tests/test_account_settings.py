@@ -207,6 +207,24 @@ def test_admin_workflows(monkeypatch, tmp_path):
     assert remove("additional", "previous-account").status_code == 409
     assert remove("additional", identity, "example-pass").status_code == 403
     db.delete.assert_not_awaited()
+    for action, active in [("disable", False), ("enable", True)]:
+        updated = client.patch(
+            "/api/auth/users/additional",
+            json=dict(action=action, password="owner-password", account_id=identity),
+        )
+        assert updated.status_code == 200 and updated.json()["active"] is active
+    changed = client.patch(
+        "/api/auth/users/additional",
+        json=dict(
+            action="reset",
+            password="owner-password",
+            account_id=identity,
+            new_password="updated-example",
+        ),
+    )
+    assert changed.status_code == 200 and changed.json()["account_id"] != identity
+    assert remove("additional", identity).status_code == 409
+    identity = changed.json()["account_id"]
     assert remove("additional", identity).status_code == 200
     db.delete.assert_awaited_once_with(target)
     assert db.add.call_args.args[0].role == "admin"
@@ -226,3 +244,51 @@ def test_admin_workflows(monkeypatch, tmp_path):
     headers["x-model-url"] = "https://other.example/v1"
     assert client.put(path, headers=headers).status_code == 400
     assert not client.delete(path).json()["saved"]
+
+
+@pytest.mark.parametrize("role", ["admin", "analyst"])
+def test_change_own_password(role, monkeypatch):
+    from app.api.routers.auth_router import ChangePassword, change_password, login
+
+    old, new = "beforeChange123", "afterChange456"
+    row = AppUserMySQL(
+        username="caseuser", password_hash=hash_password(old), role=role, is_active=True
+    )
+    user = AuthUser(row.username, role, account_id(row))
+    db = MagicMock(
+        get=AsyncMock(return_value=row), commit=AsyncMock(), scalars=AsyncMock()
+    )
+    db.scalars.return_value = MagicMock()
+    db.scalars.return_value.first.return_value = row
+    factory = MagicMock()
+    factory.return_value.__aenter__.return_value = db
+    monkeypatch.setattr(meta_mysql_client_manager, "session_factory", factory)
+
+    def change(current, value):
+        body = ChangePassword(current_password=current, new_password=value)
+        return asyncio.run(change_password(body, user, db))
+
+    for current, value, status in [
+        ("wrong", new, 403),
+        (old, old, 400),
+        (old, "weak123", 400),
+        (old, "letterswithoutnumbers", 400),
+        (old, "密" * 25 + "123", 400),
+    ]:
+        with pytest.raises(HTTPException) as err:
+            change(current, value)
+        assert err.value.status_code == status
+    db.commit.assert_not_awaited()
+    assert change(old, new) == {"changed": True}
+    db.commit.assert_awaited_once()
+    assert user.account_id == row.history_id != account_id(row)
+    with pytest.raises(HTTPException) as revoked:
+        asyncio.run(get_current_user(user))
+    assert revoked.value.status_code == 401
+    with pytest.raises(HTTPException):
+        change(old, new)
+    with pytest.raises(HTTPException):
+        asyncio.run(login(LoginRequest(username=row.username, password=old), db))
+    token = asyncio.run(login(LoginRequest(username=row.username, password=new), db))
+    assert token.history_id == user.account_id
+    assert token.account_id != user.account_id

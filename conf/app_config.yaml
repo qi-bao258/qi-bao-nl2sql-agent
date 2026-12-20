@@ -44,7 +44,7 @@ db_dw_analyst:
 qdrant:
   host: ${oc.env:QDRANT_HOST,localhost}
   port: ${oc.env:QDRANT_PORT,6333}
-  embedding_size: 1024
+  embedding_size: ${oc.env:EMBEDDING_DIMENSION,1024}
 
 embedding:
   host: ${oc.env:EMBEDDING_HOST,localhost}
@@ -102,5 +102,5 @@ query_cache:
   # 高频问数语义/精确缓存，按角色隔离，数据导入成功后自动失效
   enabled: true
   ttl_seconds: 300
-  max_size: 256
+  max_size: ${oc.env:QUERY_CACHE_SIZE,256}
   similarity_threshold: 1.0  # 仅精确匹配

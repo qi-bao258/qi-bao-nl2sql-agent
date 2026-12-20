@@ -12,6 +12,7 @@
 """
 
 import hashlib
+import os
 import time
 import uuid
 from datetime import datetime, timezone
@@ -27,7 +28,7 @@ from app.services.data_import.registry import get_spec
 from app.services.data_import.spec import TableImportSpec
 
 # 上传文件大小上限（典型几百行 CSV 远小于此值，用于挡误传）
-MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILE_BYTES = (2 if os.getenv("SHOPKEEPER_MODE")=="lite" else 10) * 1024 * 1024
 # 响应中最多返回的错误条数（全部错误已写入导入日志摘要）
 MAX_ISSUES_IN_RESPONSE = 100
 # IN 查询分块大小

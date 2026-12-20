@@ -51,7 +51,7 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
-from app.repositories.es.value_es_repository import ValueESRepository
+from app.repositories.lite_values import value_repository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
@@ -315,7 +315,7 @@ if __name__ == "__main__":
             metric_qdrant_repository = MetricQdrantRepository(
                 qdrant_client_manager.client
             )
-            value_es_repository = ValueESRepository(es_client_manager.client)
+            value_es_repository = value_repository(es_client_manager.client)
 
             # 当前只需要传入原始问题，后续节点会逐步写回召回、过滤和额外上下文结果
             state = DataAgentState(query="统计华北地区的销售总额")

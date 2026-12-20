@@ -1,0 +1,14 @@
+# Optional standalone public gateway. Do not use when 80/443 already belong to another project.
+services:
+  caddy:
+    environment:
+      LITE_SITE: ${LITE_DOMAIN:?Set LITE_DOMAIN first}
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - tls_data:/data
+      - tls_config:/config
+volumes:
+  tls_data:
+  tls_config:

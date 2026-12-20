@@ -20,6 +20,8 @@ class MetricQdrantRepository:
     collection_name = "metric_info_collection"
 
     def __init__(self, client: AsyncQdrantClient):
+        from app.clients.lite_embeddings import collection
+        self.collection_name=collection(self.collection_name)
         self.client = client
 
     async def ensure_collection(self):

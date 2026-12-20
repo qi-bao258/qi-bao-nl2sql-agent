@@ -40,6 +40,8 @@ export function AdminPanel({ page, setPage }: {
 function Members() {
     const current = useContext(AuthContext)?.auth.username;
     const [target, setTarget] = useState<Member>();
+    const [action, setAction] = useState<"删除" | "启用" | "停用" | "重置密码">("删除");
+    const [nextPassword, setNextPassword] = useState("");
     const [password, setPassword] = useState("");
     const [members, setMembers] = useState<Member[]>([]);
     const [pending, setPending] = useState(false);
@@ -70,34 +72,41 @@ function Members() {
         } catch (e) { setError((e as Error).message); }
         finally { setPending(false); }
     }
-    async function remove(event: React.FormEvent<HTMLFormElement>) {
+    async function manage(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!target || pending) return;
         setPending(true);
         setError("");
         try {
-            await accountRequest("/api/auth/users/" + encodeURIComponent(target.username), {
-                method: "DELETE", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ password, account_id: target.account_id }),
+            const op = { "删除": "delete", "启用": "enable", "停用": "disable", "重置密码": "reset" }[action];
+            const payload = { password, account_id: target.account_id };
+            const result = await accountRequest("/api/auth/users/" + encodeURIComponent(target.username), {
+                method: op === "delete" ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(op === "delete" ? payload : { ...payload, action: op, new_password: nextPassword }),
             });
-            setMembers(list => list.filter(m => m.account_id !== target.account_id));
-            setMessage("已删除账号 " + target.username);
+            setMembers(list => op === "delete" ? list.filter(m => m.account_id !== target.account_id)
+                : list.map(m => m.account_id === target.account_id ? result : m));
+            setMessage(target.username + " · " + action + "成功");
             setTarget(undefined);
         } catch (e) { setError((e as Error).message); }
-        finally { setPending(false); setPassword(""); }
+        finally { setPending(false); setPassword(""); setNextPassword(""); }
     }
-    if (target) return <form onSubmit={remove}>
-        <h3 className="break-all">删除{target.role === "admin" ? "管理员" : "分析师"}「{target.username}」？</h3>
-        <p>账号将永久删除，已有登录令牌无法再发起请求。此操作不可撤销，不会清除业务数据、服务器历史记录和其他设备上的本地副本。</p>
+    if (target) return <form onSubmit={manage}>
+        <h3 className="break-all">{action} · {target.role === "admin" ? "管理员" : "分析师"}「{target.username}」</h3>
+        <p>{action === "删除" ? "账号将永久删除。此操作不可撤销，不会清除业务数据、服务器历史记录和其他设备上的本地副本。"
+            : action === "重置密码" ? "旧令牌将失效。成员需重新登录，旧会话和收藏不会自动迁移。"
+            : action === "停用" ? "停用期间无法登录或发起新请求。若怀疑密码泄露，请同时重置密码。" : "启用后该成员可以继续登录。"}</p>
+        {action === "重置密码" && <label>新密码<input type="password" required minLength={8}
+            value={nextPassword} autoComplete="new-password" onChange={e => setNextPassword(e.target.value)} /></label>}
         <label>你的管理员密码<input required autoFocus type="password" autoComplete="current-password"
             value={password} onChange={e => setPassword(e.target.value)} /></label>
         {error && <p className="failure" role="alert">{error}</p>}
         <div className="actions">
             <button type="button" disabled={pending} onClick={() => {
-                setTarget(undefined); setPassword(""); setError("");
+                setTarget(undefined); setPassword(""); setNextPassword(""); setError("");
             }}>取消</button>
-            <button type="submit" className="danger" disabled={pending || !password}>
-                {pending ? "删除中…" : "确认永久删除"}
+            <button type="submit" className={action === "删除" ? "danger" : "apply"} disabled={pending || !password}>
+                {pending ? "处理中…" : action === "删除" ? "确认永久删除" : "确认" + action}
             </button>
         </div>
     </form>;
@@ -120,13 +129,18 @@ function Members() {
         </form>
         {error && <p className="failure" role="alert">{error}</p>}
         {message && <p className="success" role="status">{message}</p>}
+        <LiteSettings usageOnly />
         <h3>工作台成员 · {members.length}</h3>
         <ul className="member-list">{members.map(m => <li key={m.username}>
             <strong className="truncate flex-1" title={m.username}>{m.username}</strong>
             <span>{m.role === "admin" ? "管理员" : "分析师"}{!m.active && " · 已禁用"}</span>
             {m.username === current ? <span>当前账号</span> :
-                <button className="member-delete" disabled={pending} aria-label={"删除账号 " + m.username}
-                    onClick={() => { setMessage(""); setError(""); setRole("analyst"); setTarget(m); }}>删除</button>}
+                <div className="member-actions">
+                    {([m.active ? "停用" : "启用", "重置密码", "删除"] as const).map(label =>
+                        <button key={label} className={label === "删除" ? "member-delete" : "text-action"}
+                            disabled={pending} aria-label={label + "账号 " + m.username}
+                            onClick={() => { setMessage(""); setError(""); setRole("analyst"); setAction(label); setTarget(m); }}>{label}</button>)}
+                </div>}
         </li>)}</ul>
     </>;
 }
@@ -210,7 +224,64 @@ function Models() {
         </fieldset>
         {message && <p role="status" className="success">{message}</p>}
         {error && <p role="alert" className="failure">{error}</p>}
+        <LiteSettings />
         {(options?.saved || (!options && error)) && <button className="remove" disabled={pending}
             onClick={() => run("reset")}>恢复服务器环境配置</button>}
     </>;
+}
+
+type LiteInfo = {
+    lite: boolean; url: string; model: string; dimension: number; activeModel: string;
+    configured: boolean; pending: boolean;
+    usage: { day: string; limit: number; active: number; queue: number;
+        rows: { name: string; turns: number; calls: number; reported: number; tokens: number }[] };
+};
+
+function LiteSettings({ usageOnly = false }: { usageOnly?: boolean }) {
+    const [info, setInfo] = useState<LiteInfo>();
+    const [model, setModel] = useState("");
+    const [key, setKey] = useState("");
+    const [pending, setPending] = useState(false);
+    const [message, setMessage] = useState("");
+    useEffect(() => {
+        const controller = new AbortController();
+        accountRequest("/api/lite/status", { signal: controller.signal }).then((data: LiteInfo) => {
+            setInfo(data); setModel(data.model || "");
+        }).catch(() => { if (!controller.signal.aborted) setMessage("无法加载轻量版配置"); });
+        return () => controller.abort();
+    }, []);
+    if (!info?.lite) return message ? <p>{message}</p> : null;
+    const usage = info.usage;
+    if (usageOnly) return <details className="lite-options">
+        <summary>今日用量 · 每人 {usage.limit} 次</summary>
+        <p>北京时间 {usage.day} · 最多同时处理 {usage.active} 个问题，排队 {usage.queue} 个。</p>
+        {!usage.rows.length && <p>暂无问数记录</p>}
+        {usage.rows.map(row => <p key={row.name} className="break-all">
+            <strong>{row.name}</strong> · 问数 {row.turns} 次 · 调用 {row.calls} 次 · 已上报 {row.tokens} Token（{row.reported} 次）
+        </p>)}
+        <p>仅统计问数中的聊天模型。供应商未上报用量的调用不计入 Token。</p>
+    </details>;
+    async function save() {
+        if (!/^[!-~]{0,512}$/.test(key.trim()) || !/^[a-zA-Z0-9_./:@+-]{1,160}$/.test(model.trim()))
+            return setMessage("请检查密钥和模型 ID");
+        setPending(true);
+        try {
+            const data = await accountRequest("/api/lite/embedding", { method: "PUT", headers: {
+                "X-Embedding-Key": key.trim(), "X-Embedding-Model": model.trim(),
+            } });
+            setInfo(data); setKey(""); setMessage("测试通过，已加密保存。");
+        } catch (e) { setMessage((e as Error).message); }
+        finally { setPending(false); }
+    }
+    return <details className="lite-options">
+        <summary>向量模型 · {info.activeModel}</summary>
+        <p className="break-all">{info.url} · {info.dimension} 维</p>
+        <label>Embedding 模型<input autoComplete="off" value={model} onChange={e => setModel(e.target.value)} /></label>
+        <label>Embedding API Key<input autoComplete="off" className="key-entry" value={key}
+            placeholder={info.configured ? "已设置，留空沿用" : "粘贴向量服务密钥"} onChange={e => setKey(e.target.value)} /></label>
+        <p>测试会调用向量服务。启用后会发送元数据、示例问题和查询词，可能产生费用。</p>
+        <button className="primary w-full" disabled={pending} onClick={save}>{pending ? "测试中…" : "测试并保存向量配置"}</button>
+        <p role="status">{message}</p>
+        {info.pending && <p>待生效。请在服务器项目目录执行 <code>bash scripts/lite.sh reindex</code>，重建期间暂停问数。</p>}
+    </details>;
 }
