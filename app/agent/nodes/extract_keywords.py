@@ -5,10 +5,7 @@
 后续字段召回 字段取值召回和指标召回都会基于这些关键词展开
 """
 
-import os
-
-if os.getenv("SHOPKEEPER_MODE") != "lite":
-    import jieba.analyse
+import jieba.analyse
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
@@ -48,23 +45,7 @@ async def extract_keywords(state: DataAgentState, runtime: Runtime[DataAgentCont
 
         # extract_tags 会基于 TF-IDF 抽取关键词，并按 allowPOS 做词性过滤，
         # 返回结果本身按 TF-IDF 权重从高到低排序
-        if os.getenv("SHOPKEEPER_MODE") == "lite":
-            from app.conf.meta_config import load_meta_config
-            from app.repositories.lite_values import tokens
-
-            meta = load_meta_config()
-            fields = [c for t in meta.tables or [] for c in t.columns]
-            terms = {
-                a
-                for item in [*fields, *(meta.metrics or [])]
-                for a in [item.name, *(item.alias or [])]
-                if a and a.casefold() in query.casefold()
-            }
-            tfidf_keywords = sorted(terms, key=lambda a: (-len(a), a)) + [
-                s for s in tokens(query) if len(s) > 1
-            ]
-        else:
-            tfidf_keywords = jieba.analyse.extract_tags(query, allowPOS=allow_pos)
+        tfidf_keywords = jieba.analyse.extract_tags(query, allowPOS=allow_pos)
 
         # 保留原始问题作为兜底检索入口，避免关键词切分不准时丢掉完整语义；
         # 保序去重（完整问题权重最高放最前），并截断到上限，

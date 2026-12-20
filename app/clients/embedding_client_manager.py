@@ -6,10 +6,10 @@ Embedding 客户端管理器
 """
 
 import asyncio
-import os
 from typing import Optional
 
-from langchain_core.embeddings import Embeddings
+from huggingface_hub import AsyncInferenceClient, InferenceClient
+from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
 from app.conf.app_config import EmbeddingConfig, app_config
 
@@ -18,7 +18,7 @@ class EmbeddingClientManager:
     """管理 Embedding 服务客户端的初始化与复用"""
 
     def __init__(self, config: EmbeddingConfig):
-        self.client: Optional[Embeddings] = None
+        self.client: Optional[HuggingFaceEndpointEmbeddings] = None
         self.config = config
 
     def _get_url(self) -> str:
@@ -28,12 +28,6 @@ class EmbeddingClientManager:
     def init(self):
         """显式初始化客户端，避免模块导入时立即建立外部连接"""
         # LangChain 的 model 参数使用模型 ID，本地 TEI 地址交给底层推理客户端。
-        if os.getenv("SHOPKEEPER_MODE")=="lite":
-            from app.clients.lite_embeddings import LiteEmbeddings, selected
-            self.client=LiteEmbeddings(*selected(),app_config.qdrant.embedding_size)
-            return
-        from huggingface_hub import AsyncInferenceClient, InferenceClient
-        from langchain_huggingface import HuggingFaceEndpointEmbeddings
         self.client = HuggingFaceEndpointEmbeddings(model=self.config.model)
         endpoint_url = f"{self._get_url()}/embed"
         self.client.client = InferenceClient(model=endpoint_url)

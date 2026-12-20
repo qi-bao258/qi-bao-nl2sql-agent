@@ -7,14 +7,10 @@ jieba 分词的本地标杆用例词法相似度召回，保证零配置环境�
 """
 
 import json
-import os
 from functools import lru_cache
 from pathlib import Path
 
-if os.getenv("SHOPKEEPER_MODE") == "lite":
-    from app.repositories.lite_values import tokens as tokenize
-else:
-    from jieba import lcut as tokenize
+import jieba
 from langgraph.runtime import Runtime
 
 from app.agent.context import DataAgentContext
@@ -47,7 +43,7 @@ def _load_local_sql_examples(path_str: str | None = None) -> list[dict]:
                         {
                             "question": item["question"],
                             "sql": item["expected_sql"],
-                            "tokens": set(tokenize(item["question"])),
+                            "tokens": set(jieba.lcut(item["question"])),
                         }
                     )
             except json.JSONDecodeError:
@@ -68,7 +64,7 @@ def search_local_sql_examples(
         return []
 
     normalized_query = query.strip()
-    query_tokens = set(tokenize(normalized_query))
+    query_tokens = set(jieba.lcut(normalized_query))
     if keywords:
         query_tokens.update(keywords)
     if not query_tokens:
@@ -91,7 +87,9 @@ def search_local_sql_examples(
     return [item for _, item in scored[:limit]]
 
 
-async def recall_sql_example(state: DataAgentState, runtime: Runtime[DataAgentContext]):
+async def recall_sql_example(
+    state: DataAgentState, runtime: Runtime[DataAgentContext]
+):
     """召回与当前问题最相近的标杆 Query-SQL 示例"""
 
     writer = runtime.stream_writer
@@ -109,7 +107,9 @@ async def recall_sql_example(state: DataAgentState, runtime: Runtime[DataAgentCo
         if sql_example_repo is not None and embedding_client is not None:
             try:
                 embedding = await embedding_client.aembed_query(query)
-                hits = await sql_example_repo.search(embedding, limit=_TOP_K_EXAMPLES)
+                hits = await sql_example_repo.search(
+                    embedding, limit=_TOP_K_EXAMPLES
+                )
                 examples = [
                     {"question": hit.question, "sql": hit.sql}
                     for hit in hits

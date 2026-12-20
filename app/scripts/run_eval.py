@@ -50,7 +50,7 @@ from app.clients.qdrant_client_manager import qdrant_client_manager
 from app.conf.app_config import app_config
 from app.core.log import logger
 from app.core.model_usage import ModelUsage
-from app.repositories.lite_values import value_repository
+from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
 from app.repositories.qdrant.column_qdrant_repository import ColumnQdrantRepository
@@ -483,7 +483,7 @@ async def main() -> int:
             metric_qdrant_repository=MetricQdrantRepository(
                 qdrant_client_manager.client
             ),
-            value_es_repository=value_repository(es_client_manager.client),
+            value_es_repository=ValueESRepository(es_client_manager.client),
         )
         return service, dw_repository, close
 

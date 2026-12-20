@@ -76,13 +76,13 @@ async def init_auth_users(session) -> None:
             {"u": username},
         )
         if result.first() is None:
-            if os.getenv("SHOPKEEPER_MODE") == "lite" and (
+            if app_config.api.env == "prod" and (
                 not os.getenv("AUTH_" + username.upper() + "_PASSWORD")
                 or password in (DEFAULT_ADMIN_PASSWORD, DEFAULT_ANALYST_PASSWORD)
                 or len(password) < 12
             ):
                 raise RuntimeError(
-                    "Lite 必须为初始账号设置独立强密码，建议使用 lite.sh init"
+                    "生产环境必须为初始账号设置独立强密码"
                 )
             await session.execute(
                 text(
@@ -123,8 +123,7 @@ async def main() -> None:
             await meta_engine.dispose()
 
     # dw 库：角色 schema 与账号（建 schema/用户需要全局 DDL 权限，走 root）
-    if os.getenv("SHOPKEEPER_MODE") != "lite":
-        await apply_dw_roles_with_fallback()
+    await apply_dw_roles_with_fallback()
 
 
 def build_roles_sql() -> str:

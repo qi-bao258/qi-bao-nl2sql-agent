@@ -129,7 +129,6 @@ function Members() {
         </form>
         {error && <p className="failure" role="alert">{error}</p>}
         {message && <p className="success" role="status">{message}</p>}
-        <LiteSettings usageOnly />
         <h3>工作台成员 · {members.length}</h3>
         <ul className="member-list">{members.map(m => <li key={m.username}>
             <strong className="truncate flex-1" title={m.username}>{m.username}</strong>
@@ -224,64 +223,7 @@ function Models() {
         </fieldset>
         {message && <p role="status" className="success">{message}</p>}
         {error && <p role="alert" className="failure">{error}</p>}
-        <LiteSettings />
         {(options?.saved || (!options && error)) && <button className="remove" disabled={pending}
             onClick={() => run("reset")}>恢复服务器环境配置</button>}
     </>;
-}
-
-type LiteInfo = {
-    lite: boolean; url: string; model: string; dimension: number; activeModel: string;
-    configured: boolean; pending: boolean;
-    usage: { day: string; limit: number; active: number; queue: number;
-        rows: { name: string; turns: number; calls: number; reported: number; tokens: number }[] };
-};
-
-function LiteSettings({ usageOnly = false }: { usageOnly?: boolean }) {
-    const [info, setInfo] = useState<LiteInfo>();
-    const [model, setModel] = useState("");
-    const [key, setKey] = useState("");
-    const [pending, setPending] = useState(false);
-    const [message, setMessage] = useState("");
-    useEffect(() => {
-        const controller = new AbortController();
-        accountRequest("/api/lite/status", { signal: controller.signal }).then((data: LiteInfo) => {
-            setInfo(data); setModel(data.model || "");
-        }).catch(() => { if (!controller.signal.aborted) setMessage("无法加载轻量版配置"); });
-        return () => controller.abort();
-    }, []);
-    if (!info?.lite) return message ? <p>{message}</p> : null;
-    const usage = info.usage;
-    if (usageOnly) return <details className="lite-options">
-        <summary>今日用量 · 每人 {usage.limit} 次</summary>
-        <p>北京时间 {usage.day} · 最多同时处理 {usage.active} 个问题，排队 {usage.queue} 个。</p>
-        {!usage.rows.length && <p>暂无问数记录</p>}
-        {usage.rows.map(row => <p key={row.name} className="break-all">
-            <strong>{row.name}</strong> · 问数 {row.turns} 次 · 调用 {row.calls} 次 · 已上报 {row.tokens} Token（{row.reported} 次）
-        </p>)}
-        <p>仅统计问数中的聊天模型。供应商未上报用量的调用不计入 Token。</p>
-    </details>;
-    async function save() {
-        if (!/^[!-~]{0,512}$/.test(key.trim()) || !/^[a-zA-Z0-9_./:@+-]{1,160}$/.test(model.trim()))
-            return setMessage("请检查密钥和模型 ID");
-        setPending(true);
-        try {
-            const data = await accountRequest("/api/lite/embedding", { method: "PUT", headers: {
-                "X-Embedding-Key": key.trim(), "X-Embedding-Model": model.trim(),
-            } });
-            setInfo(data); setKey(""); setMessage("测试通过，已加密保存。");
-        } catch (e) { setMessage((e as Error).message); }
-        finally { setPending(false); }
-    }
-    return <details className="lite-options">
-        <summary>向量模型 · {info.activeModel}</summary>
-        <p className="break-all">{info.url} · {info.dimension} 维</p>
-        <label>Embedding 模型<input autoComplete="off" value={model} onChange={e => setModel(e.target.value)} /></label>
-        <label>Embedding API Key<input autoComplete="off" className="key-entry" value={key}
-            placeholder={info.configured ? "已设置，留空沿用" : "粘贴向量服务密钥"} onChange={e => setKey(e.target.value)} /></label>
-        <p>测试会调用向量服务。启用后会发送元数据、示例问题和查询词，可能产生费用。</p>
-        <button className="primary w-full" disabled={pending} onClick={save}>{pending ? "测试中…" : "测试并保存向量配置"}</button>
-        <p role="status">{message}</p>
-        {info.pending && <p>待生效。请在服务器项目目录执行 <code>bash scripts/lite.sh reindex</code>，重建期间暂停问数。</p>}
-    </details>;
 }

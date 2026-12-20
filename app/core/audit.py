@@ -37,8 +37,6 @@ def bind_audit_sink():
     global _audit_sink_bound
     if _audit_sink_bound:
         return
-    import os
-    lite=os.getenv("SHOPKEEPER_MODE")=="lite"
     path = app_config.logging.file.path or "logs"
     audit_logger.add(
         f"{path}/audit.log",
@@ -46,8 +44,8 @@ def bind_audit_sink():
         # 只收打了审计标记的事件，业务日志不进审计文件
         filter=lambda record: record["extra"].get(_AUDIT_MARKER) is True,
         format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {extra[request_id]} | {message}",
-        rotation="5 MB" if lite else "20 MB",
-        retention=5 if lite else "90 days",
+        rotation="20 MB",
+        retention="90 days",
         encoding="utf-8",
     )
     # 审计事件同样会进入常规 console/app.log（默认 sink 不过滤），开发期排查更方便

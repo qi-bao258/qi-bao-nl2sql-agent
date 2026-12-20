@@ -840,8 +840,6 @@ select:focus-visible {
     .guide .segments button { padding: 7px 3px; }
 }
 
-.lite-options { border-top: 1px solid var(--edge); margin-top: 15px; padding: 12px 0; }
-.lite-options summary { cursor: pointer; color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
 .member-actions { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 490px) {
     .member-list li { flex-wrap: wrap; }

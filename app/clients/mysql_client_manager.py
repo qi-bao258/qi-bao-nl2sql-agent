@@ -8,7 +8,6 @@ MySQL 客户端管理器
 """
 
 import asyncio
-import os
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -45,8 +44,8 @@ class MySQLClientManager:
         # 两者组合避免长时间运行后被 MySQL 空闲超时掐断的陈旧连接
         self.engine = create_async_engine(
             self._get_url(),
-            pool_size=2 if os.getenv("SHOPKEEPER_MODE")=="lite" else 10,
-            max_overflow=2 if os.getenv("SHOPKEEPER_MODE")=="lite" else 10,
+            pool_size=10,
+            max_overflow=10,
             pool_pre_ping=True,
             pool_recycle=3600,
         )

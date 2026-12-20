@@ -9,7 +9,7 @@
 ![React](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[2 核 2G 轻量部署](docs/deployment-lite.md) • [快速开始](#quick-start) • [核心能力](#features) • [功能截图](#screenshots) • [系统架构](#architecture) • [技术实现](#implementation) • [接口契约](#api)
+[轻量版独立仓库](https://github.com/qi-bao258/qi-bao-nl2sql-agent-lite) • [快速开始](#quick-start) • [核心能力](#features) • [功能截图](#screenshots) • [系统架构](#architecture) • [技术实现](#implementation) • [接口契约](#api)
 
 </div>
 
@@ -134,14 +134,7 @@ docs/               使用指南、截图与验收记录
 
 ## 🚀 快速开始
 
-### 选择部署版本
-
-| 版本 | 检索与进程 | 适用场景 |
-| --- | --- | --- |
-| Full（默认） | 本地 TEI、Elasticsearch、Qdrant，生产默认 2 个 Worker | 开发、完整检索与评测 |
-| [Lite](docs/deployment-lite.md) | 云端向量 API 或本地词法向量、MySQL 精确匹配与 BM25、Qdrant，单 Worker | 2 核 2G 的低并发演示 |
-
-Lite 使用独立的 `.env.lite`、数据卷和部署脚本，预编译前端无需在服务器安装 Node.js。下面的快速开始适用于 Full。
+本仓库维护完整版，使用 Elasticsearch 和本地向量服务。2 核 2 GB 服务器请使用[电商问数 Lite](https://github.com/qi-bao258/qi-bao-nl2sql-agent-lite)。两个版本独立部署，不共享账号、密钥或数据卷。
 
 ### 1. 准备环境
 
@@ -202,7 +195,7 @@ uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml
 
 第一条命令创建用户表、种子账号和分析师视图，需要 MySQL 管理权限。角色授权语句只在内存中生成，不再写回仓库 SQL 文件。第二条命令构建元数据与检索索引，首次运行请等待完成。
 
-已有完整版升级时，先在对应环境执行 `uv run python -m app.scripts.init_prod_auth --schema-only`，给用户表添加历史记录标识。轻量版的 `bash scripts/lite.sh update` 会自动执行此步骤。登录后可在侧栏底部[修改密码](docs/workspace-guide.md#修改密码)。
+已有完整版升级时，先在对应环境执行 `uv run python -m app.scripts.init_prod_auth --schema-only`，给用户表添加历史记录标识。登录后可在侧栏底部[修改密码](docs/workspace-guide.md#修改密码)。
 
 ### 5. 启动前后端
 
@@ -320,7 +313,5 @@ docker compose --env-file .env -f docker/docker-compose.yaml -f docker/docker-co
 ## 独立开发与开源许可
 
 电商问数工作台的当前版本由 [qi-bao258](https://github.com/qi-bao258) 独立开发和维护，采用 [MIT 许可证](LICENSE) 开源。
-
-项目沿用了 [didilili/ai-agents-from-zero](https://github.com/didilili/ai-agents-from-zero) 中「实战项目-电商问数」的部分代码，业务场景参考尚硅谷「大模型智能体掌柜问数」课程。相关版权声明见 [LICENSE](LICENSE)。
 
 随仓库提供的 [Elasticsearch IK 中文分词插件](https://github.com/infinilabs/analysis-ik) 遵循 Apache-2.0 协议。中文向量模型 [BAAI/bge-large-zh-v1.5](https://huggingface.co/BAAI/bge-large-zh-v1.5) 需单独下载。

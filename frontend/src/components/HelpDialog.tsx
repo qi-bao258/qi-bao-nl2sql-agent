@@ -251,7 +251,7 @@ export function HelpDialog({ initial, onClose, onUse, onData, onAdmin }: Props) 
                             {onAdmin ? <>
                                 <h3>管理工作台成员</h3>
                                 <p>填写用户名和初始密码，再确认角色。默认创建分析师。选择管理员会授予完整数据和账号管理权限。</p>
-                                <p className="mt-2">可停用、启用成员或重置密码。轻量版可展开「今日用量」查看问数次数和 Token。要删除成员，请在「工作台成员」中找到目标账号，点「删除」，输入你自己的管理员密码，再点「确认永久删除」。不能在此删除当前账号。</p>
+                                <p className="mt-2">可停用、启用成员或重置密码。要删除成员，请在「工作台成员」中找到目标账号，点「删除」，输入你自己的管理员密码，再点「确认永久删除」。不能在此删除当前账号。</p>
                                 <button className="text-action mt-2" onClick={() => onAdmin("用户管理")}>
                                     打开用户管理 <ArrowRight size={15} />
                                 </button>
@@ -261,7 +261,7 @@ export function HelpDialog({ initial, onClose, onUse, onData, onAdmin }: Props) 
                                     <li>轻量模型留空可复用主模型。使用不同密钥时，取消「共用主模型密钥」，填写轻量模型名称和密钥。</li>
                                     <li>点击「测试连接」验证服务，可能产生费用。再点击「保存工作台配置」，对所有成员的后续问数生效。</li>
                                 </ol>
-                                <p className="mt-2">轻量版可在面板下方展开「向量模型」，测试并保存后按提示重建索引。同一服务已配置的密钥留空可沿用，切换服务需重新填写。选择「恢复服务器环境配置」会清除网页保存的配置。</p>
+                                <p className="mt-2">同一服务已配置的密钥留空可沿用，切换服务需重新填写。选择「恢复服务器环境配置」会清除网页保存的配置。</p>
                                 <button className="text-action mt-2" onClick={() => onAdmin("模型配置")}>
                                     打开模型配置 <ArrowRight size={15} />
                                 </button>

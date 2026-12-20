@@ -21,16 +21,12 @@ from app.agent.llm import personal_models
 from app.api.dependencies import get_query_service
 from app.api.schemas.query_schema import FeedbackSchema, QuerySchema
 from app.api.security import AuthUser, get_current_user, require_admin
-from app.clients.lite_embeddings import LiteEmbeddings, provider_url, selected
-from app.conf.app_config import app_config
 from app.core.audit import audit_logger
-from app.core.lite_runtime import LITE, query_budget, usage_report
 from app.core.workspace_models import (
     WorkspaceModels,
     directory,
     endpoints,
     load_models,
-    save_encrypted,
     save_models,
 )
 from app.services.query_service import QueryService
@@ -109,8 +105,6 @@ def model_settings(request: Request):
 
 @query_router.post("/api/models/test")
 async def test_models(request: Request):
-    if LITE:
-        raise HTTPException(403, "轻量版请通过管理员配置工作台模型")
     settings = model_settings(request)
     if not settings:
         raise HTTPException(400, "请填写个人配置")
@@ -135,55 +129,11 @@ async def check_connection(settings):
     return {"ok": True}
 
 
-@query_router.get("/api/lite/status", dependencies=[Depends(require_admin)])
-async def lite_status():
-    if not LITE:
-        return {"lite": False}
-    from app.clients.embedding_client_manager import embedding_client_manager
-
-    client = embedding_client_manager.client
-    name, key = selected()
-    return {
-        "lite": True,
-        "url": provider_url(),
-        "model": name,
-        "configured": bool(key),
-        "activeModel": client.model if client.key else "本地词法向量",
-        "dimension": client.size,
-        "pending": key != client.key or name != client.model,
-        "usage": usage_report(),
-    }
-
-
-@query_router.put("/api/lite/embedding")
-async def save_embedding(request: Request, admin: AuthUser = Depends(require_admin)):
-    if not LITE:
-        raise HTTPException(404)
-    name = request.headers.get("x-embedding-model", "")
-    key = request.headers.get("x-embedding-key", "") or selected()[1]
-    if not re.fullmatch(r"[a-zA-Z0-9_./:@+-]{1,160}", name) or not re.fullmatch(
-        r"[!-~]{1,512}", key
-    ):
-        raise HTTPException(400, "请填写模型 ID 和密钥")
-    try:
-        await LiteEmbeddings(name, key, app_config.qdrant.embedding_size).aembed_query(
-            "订单金额"
-        )
-    except Exception:
-        raise HTTPException(
-            502, "向量测试失败，请核对服务地址、模型、维度和密钥"
-        ) from None
-    save_encrypted("embedding.enc", dict(model=name, key=key, url=provider_url()))
-    audit_logger.info(f"管理员 {admin.username} 更新向量服务，等待重建索引")
-    return await lite_status()
-
-
 @query_router.post("/api/query")
 async def query_handler(
     # 请求体参数：FastAPI 会把前端 JSON 自动解析成 QuerySchema
     query: QuerySchema,
     request: Request,
-    usage: Annotated[object, Depends(query_budget)],
     # 服务依赖：FastAPI 会调用 get_query_service，递归组装它所需的仓储和客户端
     query_service: Annotated[QueryService, Depends(get_query_service)],
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -195,7 +145,7 @@ async def query_handler(
         f"问数执行：username={user.username} role={user.role} "
         f"thread_id={query.thread_id} 问题摘要={query.query[:50]}"
     )
-    settings = None if LITE else model_settings(request)
+    settings = model_settings(request)
     workspace = None if settings else load_models()
     if workspace and not workspace.key:
         raise HTTPException(400, "请联系管理员在侧栏「模型配置」中填写 API Key")
@@ -210,7 +160,6 @@ async def query_handler(
                 query.query,
                 thread_id=json.dumps([*scope, query.thread_id], ensure_ascii=False),
                 role_scope=json.dumps(cache_scope, ensure_ascii=False),
-                usage=usage,
             ):
                 yield event
 
@@ -243,12 +192,6 @@ async def feedback_handler(
         f"message_id={payload.message_id} 问题摘要={payload.query[:50]}"
     )
     _FEEDBACK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if (
-        LITE
-        and _FEEDBACK_LOG_PATH.exists()
-        and _FEEDBACK_LOG_PATH.stat().st_size > 5 * 1024 * 1024
-    ):
-        _FEEDBACK_LOG_PATH.replace(_FEEDBACK_LOG_PATH.with_suffix(".previous"))
     with _FEEDBACK_LOG_PATH.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return {"ok": True}

@@ -32,7 +32,7 @@ from app.api.security import (
 )
 from app.conf.app_config import app_config
 from app.core.audit import audit_logger
-from app.core.lite_runtime import LITE, throttle
+from app.core.auth_limits import throttle
 from app.models.app_user import AppUserMySQL
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -68,7 +68,7 @@ async def login(
     )
     user = result.first()
 
-    if LITE and user and not throttle(("credentials", user.username), 8, 300):
+    if user and not throttle(("credentials", user.username), 8, 300):
         raise HTTPException(429, "该账号登录尝试过于频繁，请稍后再试")
     if user is None or not await asyncio.to_thread(
         verify_password, body.password, user.password_hash
@@ -121,7 +121,7 @@ def registration_enabled() -> bool:
 
 @auth_router.get("/options")
 async def auth_options():
-    return {"registration": registration_enabled(), "lite": LITE}
+    return {"registration": registration_enabled()}
 
 
 @auth_router.post("/register", status_code=201)

@@ -28,7 +28,6 @@ def selector_loop_factory(use_subprocess: bool = False) -> asyncio.SelectorEvent
 
 from fastapi import FastAPI, Request  # noqa: E402  # 必须在 loop 策略设置之后导入
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
 
 from app.api.lifespan import lifespan  # noqa: E402
 from app.api.routers.auth_router import auth_router  # noqa: E402
@@ -38,9 +37,7 @@ from app.api.routers.query_router import query_router  # noqa: E402
 from app.core.context import request_id_ctx_var  # noqa: E402
 
 # lifespan 交给 FastAPI 管理，用于在服务启动和关闭时统一初始化与释放外部客户端
-from app.core.lite_runtime import LITE, allowed  # noqa: E402
-
-app = FastAPI(lifespan=lifespan, openapi_url=None if LITE else "/openapi.json")
+app = FastAPI(lifespan=lifespan)
 
 # CORS：开发与同域部署无需此项（前端走同源/代理）；当前端部署在独立域名
 # （如 Cloudflare Pages/Workers）而后端在另一域名时必须配置。
@@ -76,20 +73,8 @@ async def healthz():
 @app.middleware("http")
 async def add_request_id(request: Request, call_next):
     # 请求被处理之前
-    if LITE and request.url.path.startswith("/api/") and not allowed(request):
-        return JSONResponse({"detail":"请求过于频繁，请稍后再试"},status_code=429)
     request_id = uuid.uuid4()
     request_id_ctx_var.set(request_id)
     response = await call_next(request)
     # 请求被处理之后
     return response
-
-
-if LITE:
-    from app.scripts.lite_check import readiness
-
-    @app.get("/internal/ready")
-    async def lite_ready(request: Request):
-        if not request.client or request.client.host!="127.0.0.1":
-            return JSONResponse({"status":"forbidden"},status_code=403)
-        return await readiness()

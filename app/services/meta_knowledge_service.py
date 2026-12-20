@@ -8,12 +8,11 @@
 以及指标入库和指标向量索引构建逻辑
 """
 
-import os
 import uuid
 from dataclasses import asdict
 from pathlib import Path
 
-from langchain_core.embeddings import Embeddings
+from langchain_huggingface import HuggingFaceEndpointEmbeddings
 from omegaconf import OmegaConf
 
 from app.conf.meta_config import MetaConfig
@@ -38,7 +37,7 @@ class MetaKnowledgeService:
         meta_mysql_repository: MetaMySQLRepository,
         dw_mysql_repository: DWMySQLRepository,
         column_qdrant_repository: ColumnQdrantRepository,
-        embedding_client: Embeddings,
+        embedding_client: HuggingFaceEndpointEmbeddings,
         value_es_repository: ValueESRepository,
         metric_qdrant_repository: MetricQdrantRepository,
     ):
@@ -49,7 +48,7 @@ class MetaKnowledgeService:
         # 字段向量集合的创建和写入统一交给 Qdrant Repository
         self.column_qdrant_repository: ColumnQdrantRepository = column_qdrant_repository
         # 向量化动作放在 Service 层
-        self.embedding_client: Embeddings = embedding_client
+        self.embedding_client: HuggingFaceEndpointEmbeddings = embedding_client
         # 字段值全文索引的写入统一交给 ES Repository
         self.value_es_repository: ValueESRepository = value_es_repository
         # 指标向量集合和字段向量集合分开管理，便于后续按对象类型独立召回
@@ -143,11 +142,7 @@ class MetaKnowledgeService:
             )
             embeddings.extend(batch_embeddings)
 
-        ids = (
-            [uuid.uuid5(uuid.NAMESPACE_URL, str(i)) for i in range(len(points))]
-            if os.getenv("SHOPKEEPER_MODE") == "lite"
-            else [point["id"] for point in points]
-        )
+        ids = [point["id"] for point in points]
         payloads = [point["payload"] for point in points]
 
         await self.column_qdrant_repository.upsert(ids, embeddings, payloads)
@@ -171,9 +166,7 @@ class MetaKnowledgeService:
                 # 这里拿的是字段真实值全集，不再是第 8 章里的少量 examples
                 current_column_values = (
                     await self.dw_mysql_repository.get_column_values(
-                        column_info.table_id,
-                        column_info.name,
-                        3000 if os.getenv("SHOPKEEPER_MODE") == "lite" else 100000,
+                        column_info.table_id, column_info.name, 100000
                     )
                 )
                 current_values_infos = [
@@ -203,8 +196,6 @@ class MetaKnowledgeService:
                 description=metric.description,
                 relevant_columns=metric.relevant_columns,
                 alias=metric.alias,
-                sql_expr=metric.sql_expr,
-                default_filters=metric.default_filters,
             )
             metric_infos.append(metric_info)
             for column in metric.relevant_columns:
@@ -263,11 +254,7 @@ class MetaKnowledgeService:
             )
             embeddings.extend(batch_embeddings)
 
-        ids = (
-            [uuid.uuid5(uuid.NAMESPACE_URL, str(i)) for i in range(len(points))]
-            if os.getenv("SHOPKEEPER_MODE") == "lite"
-            else [point["id"] for point in points]
-        )
+        ids = [point["id"] for point in points]
         payloads = [point["payload"] for point in points]
 
         await self.metric_qdrant_repository.upsert(ids, embeddings, payloads)
